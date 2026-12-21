@@ -25,7 +25,7 @@
   <details class="recall">
     <summary>点开看答案</summary>
     <div class="body">
-      上一课用 <code>node:http</code> 手写了路由和请求体读取。框架把这些重复工作标准化：按方法+路径匹配路由，用中间件逐层加工请求/响应，统一在错误处理中间件兜底。
+      前面用 <code>node:http</code> 手写了路由和请求体读取。框架把这些重复工作标准化：按方法+路径匹配路由，用中间件逐层加工请求/响应，统一在错误处理中间件兜底。
     </div>
   </details>
 </section>
@@ -33,61 +33,111 @@
 <section>
   <h2>知识</h2>
 
-  <h3>框架解决了什么</h3>
+  <h3>从裸 http 到框架：分别替掉了哪段手写代码</h3>
+  <p>前面用 <code>node:http</code> 手写服务时要自己写：用 <code>if/else</code> 按 <code>method + url</code> 分支、监听 <code>data/end</code> 收集请求体、手动 <code>setHeader</code> 与 <code>end</code>、每个分支重复处理错误。框架把这些重复劳动抽成了固定机制：一张路由表、一条中间件链、一套响应 helper、一个统一错误兜底。</p>
   <table>
-    <tr><th>裸 http 手写</th><th>框架提供</th></tr>
-    <tr><td>自己拆 method + 路径、解析 query</td><td>声明式路由（<code>app.get/post/...</code>）与路径参数</td></tr>
-    <tr><td>自己收集请求体 Buffer</td><td>内建/插件解析 JSON、表单</td></tr>
-    <tr><td>每个路由重复写响应头与错误分支</td><td>中间件链、统一错误处理、约定响应格式</td></tr>
-    <tr><td>手动挂日志、鉴权、限流</td><td>可组合的中间件 / 插件生态</td></tr>
+    <tr><th>裸 http 手写（0009）</th><th>框架对应机制</th><th>带来的好处</th></tr>
+    <tr><td>一串 <code>if (method === … &amp;&amp; url === …)</code> 分支</td><td>声明式路由：<code>app.get/post/…</code> 按方法+路径注册</td><td>路由集中可读，新增端点不改分发主干</td></tr>
+    <tr><td>手写 <code>readBody</code> 收集 chunks 再 <code>JSON.parse</code></td><td>解析中间件（如 <code>express.json()</code>）把结果挂到 <code>req.body</code></td><td>业务路由直接读 body，不用重复写收集逻辑</td></tr>
+    <tr><td>每个分支重复 <code>setHeader</code>、<code>JSON.stringify</code>、<code>end</code></td><td>响应 helper：<code>res.json()</code>、<code>res.status()</code></td><td>少写样板，响应格式统一</td></tr>
+    <tr><td>日志、鉴权在每个分支里各写一遍</td><td>中间件：按顺序挂在链路里，所有/指定路由共用</td><td>横切能力可插拔、可复用</td></tr>
+    <tr><td>各分支各自 try/catch，错误格式不一致</td><td>错误处理中间件统一兜底</td><td>对外错误结构一致，堆栈只进服务端日志</td></tr>
   </table>
 
-  <h3>Express vs Fastify</h3>
-  <table>
-    <tr><th>维度</th><th>Express</th><th>Fastify</th></tr>
-    <tr><td>定位</td><td>老牌、生态最大、中间件最多</td><td>高性能、内建 JSON Schema 校验与序列化</td></tr>
-    <tr><td>路由</td><td>成熟，文档/教程多</td><td>API 风格接近 Express，插件体系清晰</td></tr>
-    <tr><td>校验</td><td>常配合 Zod/Joi 中间件</td><td>内建 schema 校验与序列化优化</td></tr>
-    <tr><td>适用</td><td>快速落地、找现成方案</td><td>对吞吐与规范校验要求高的服务</td></tr>
-  </table>
-  <div class="tip">两者路由与中间件思路一致，先掌握一套，另一套可平移。本项目示例以 Express 为主。</div>
-
-  <h3>路由与请求/响应对象</h3>
+  <h3>路由：按方法 + 路径匹配</h3>
+  <p>一条路由本质是一条 <code>(method, 路径模式, 处理函数)</code> 记录。请求进来时，框架按<b>注册顺序</b>逐条比对：方法相同、路径模式匹配，就交给对应处理函数；全部都不命中，落到 404 兜底。查询串（<code>?q=1</code>）不参与路径匹配，只通过 <code>req.query</code> 读取。</p>
   <pre><code>import express from "express";
 const app = express();
-app.use(express.json());                 // 解析 JSON 请求体
+app.use(express.json());                 // 先挂解析，后面路由才能读 req.body
 
 app.get("/healthz", (req, res) =&gt; {
   res.json({ status: "up" });
 });
 
-app.get("/users/:id", (req, res) =&gt; {
-  const { id } = req.params;            // 路径参数
-  const q = req.query.q;                 // 查询参数
+app.get("/items/:id", (req, res) =&gt; {
+  const { id } = req.params;            // 路径参数 :id
+  const q = req.query.q;                 // 查询参数，如 ?q=hot
   res.json({ id, q });
 });
 
-app.post("/chat", async (req, res) =&gt; {
-  const { message } = req.body;         // 请求体
-  res.status(201).json({ echo: message });
+app.post("/items", async (req, res) =&gt; {
+  const { name } = req.body;             // 请求体（解析中间件提供）
+  res.status(201).json({ name });
+});
+
+// 都没命中：404 兜底，注册在业务路由之后
+app.use((req, res) =&gt; {
+  res.status(404).json({ error: "not found" });
 });
 
 app.listen(3000, () =&gt; console.log("on :3000"));</code></pre>
+  <ul>
+    <li><code>:id</code> 是路径参数，匹配路径片段；<code>req.params.id</code> 取到的值是字符串。</li>
+    <li>路径相同但方法不同（<code>GET /items</code> 与 <code>POST /items</code>）是两条独立路由。</li>
+    <li>注册顺序影响匹配：更具体的路径放前面，宽泛的兜底放最后。</li>
+  </ul>
+
+  <h4>请求对象 req：数据从哪来</h4>
   <table>
-    <tr><th>对象</th><th>常用字段/方法</th></tr>
-    <tr><td><code>req</code></td><td><code>req.params</code> 路径参数、<code>req.query</code> 查询、<code>req.body</code> 体、<code>req.headers</code></td></tr>
-    <tr><td><code>res</code></td><td><code>res.json()</code>、<code>res.status()</code>、<code>res.send()</code>、<code>res.set()</code></td></tr>
+    <tr><th>字段</th><th>含义</th><th>来源</th></tr>
+    <tr><td><code>req.method</code></td><td>HTTP 方法（GET/POST/…）</td><td>请求行</td></tr>
+    <tr><td><code>req.path</code> / <code>req.url</code></td><td>路径（<code>url</code> 带查询串）</td><td>请求行</td></tr>
+    <tr><td><code>req.params</code></td><td>路径参数 <code>:id</code> 等</td><td>路径模式匹配</td></tr>
+    <tr><td><code>req.query</code></td><td>查询参数，如 <code>?q=hot</code></td><td>解析查询串</td></tr>
+    <tr><td><code>req.body</code></td><td>JSON / 表单请求体</td><td>解析中间件提供（未挂则为空）</td></tr>
+    <tr><td><code>req.headers</code></td><td>请求头（鉴权 token、Content-Type 等）</td><td>请求头</td></tr>
   </table>
 
-  <h3>中间件链</h3>
-  <p>中间件是能访问 <code>req</code>/<code>res</code> 和下一个函数的函数；按注册顺序执行，<code>next()</code> 把控制权交给下一个。</p>
-  <pre><code>// 日志中间件：记录每个请求
-app.use((req, res, next) =&gt; {
-  console.log(`${req.method} ${req.url}`);
+  <h4>响应对象 res：怎么结束一次响应</h4>
+  <table>
+    <tr><th>方法</th><th>作用</th><th>注意</th></tr>
+    <tr><td><code>res.json(obj)</code></td><td>序列化为 JSON 并写回，自动设 Content-Type</td><td>最常用</td></tr>
+    <tr><td><code>res.status(code)</code></td><td>设置状态码，可链式接 <code>.json()</code></td><td>200 默认；201/400/401/404/500 按需设</td></tr>
+    <tr><td><code>res.send(data)</code></td><td>回字符串/Buffer/HTML，按内容推断类型</td><td>回 JSON 优先用 <code>res.json()</code></td></tr>
+    <tr><td><code>res.set(name, value)</code></td><td>设响应头</td><td>写响应体之前调</td></tr>
+    <tr><td><code>res.end()</code></td><td>结束响应（裸 http 见过）</td><td>框架 helper 内部已调，业务一般不直接用</td></tr>
+  </table>
+  <div class="tip">一次请求只能结束一次响应：已经 <code>res.json()</code> 后不要再写第二个响应，否则报错。</div>
+
+  <h3>中间件链：逐层加工请求与响应</h3>
+  <p>中间件是签名为 <code>(req, res, next)</code> 的函数：能读改请求/响应，处理完自己的事再调用 <code>next()</code> 把控制权交给链路里的下一个。多个中间件按<b>注册顺序</b>串成一条链，这也是框架把日志、鉴权、解析等横切能力从业务路由里剥离出来的方式。</p>
+
+  <h4>洋葱模型：进去逐层穿过，出来逐层折回</h4>
+  <pre><code>请求 → 日志中间件 → 鉴权中间件 → 业务路由 → 响应折回 → 鉴权 → 日志
+        进入段 ①        进入段 ②       处理      折回段 ②    折回段 ①</code></pre>
+  <ul>
+    <li>请求沿注册顺序向内穿过各中间件；响应再沿反方向折回。</li>
+    <li><code>next()</code> 不传参数：交给下一个；<code>next(err)</code>：直接跳到错误处理中间件。</li>
+    <li>不调 <code>next()</code> 也不结束响应：链路挂起，请求一直等到超时。</li>
+    <li>调用 <code>next()</code> 之后不要再写响应；响应已结束就别再动 <code>res</code>。</li>
+  </ul>
+
+  <h4>三类中间件</h4>
+  <table>
+    <tr><th>类型</th><th>注册方式</th><th>作用范围</th></tr>
+    <tr><td>全局中间件</td><td><code>app.use(fn)</code></td><td>每个请求都经过</td></tr>
+    <tr><td>路由级中间件</td><td><code>app.get("/me", auth, handler)</code></td><td>只挂在指定路由/路径上</td></tr>
+    <tr><td>错误处理中间件</td><td><code>app.use((err, req, res, next) =&gt; …)</code></td><td>统一兜底，签名固定四参数（见下节）</td></tr>
+  </table>
+
+  <h4>常见中间件清单</h4>
+  <table>
+    <tr><th>中间件</th><th>作用</th></tr>
+    <tr><td><code>express.json()</code></td><td>解析 JSON 请求体到 <code>req.body</code></td></tr>
+    <tr><td>日志</td><td>记录方法、路径、耗时、状态码，便于排错</td></tr>
+    <tr><td>CORS</td><td>放开跨域访问，生产环境限定来源而非 <code>*</code></td></tr>
+    <tr><td>鉴权</td><td>校验 token / 会话，未通过直接 401</td></tr>
+    <tr><td>限流</td><td>按时间窗限制调用频次，防滥用</td></tr>
+    <tr><td>压缩</td><td>压缩响应体，减少传输体积</td></tr>
+  </table>
+
+  <pre><code>// 全局：日志先记录进入
+app.use((req, _res, next) =&gt; {
+  console.log(`${req.method} ${req.path}`);
   next();
 });
 
-// 鉴权中间件：挂到需要保护的路由
+// 路由级：鉴权只保护 /me
 function auth(req, res, next) {
   const token = req.headers.authorization;
   if (!token) return res.status(401).json({ error: "unauthorized" });
@@ -95,32 +145,44 @@ function auth(req, res, next) {
   next();
 }
 app.get("/me", auth, (req, res) =&gt; res.json(req.user));</code></pre>
+  <div class="tip">注册顺序就是执行顺序：解析体、日志这类要先跑的放前面；404 与错误处理这类兜底放最后。</div>
+
+  <h3>请求体解析：替代手写 readBody</h3>
+  <p>0009 里手动监听 <code>data/end</code> 收集 chunks、再 <code>JSON.parse</code>；框架用解析中间件把这一步标准化：<code>express.json()</code> 收集完请求体并解析成对象，挂到 <code>req.body</code>，业务路由直接读取即可。</p>
+  <pre><code>app.use(express.json());   // 解析 Content-Type: application/json 的请求体
+// 未挂这个中间件时，req.body 是 undefined，POST 路由读不到数据</code></pre>
   <ul>
-    <li>全局中间件用 <code>app.use</code>；路由级中间件挂在具体路由上。</li>
-    <li>常见中间件：日志、CORS、解析体、限流、鉴权、参数校验、压缩。</li>
+    <li>解析中间件必须在使用 <code>req.body</code> 的路由之前注册。</li>
+    <li>表单提交、纯文本等其他格式对应各自的解析中间件；本项目以 JSON 为主。</li>
   </ul>
 
   <h3>统一错误处理</h3>
+  <p>错误分两层：客户端传错（4xx，如参数缺失、未鉴权）与服务端出错（5xx，如下游调用失败）。框架用一个错误处理中间件集中兜底，避免每个路由各自拼错误响应。</p>
   <pre><code>app.post("/chat", async (req, res, next) =&gt; {
   try {
     const reply = await callModel(req.body.message);
     res.json({ reply });
   } catch (err) {
-    next(err);               // 交给错误处理中间件
+    next(err);               // 异步出错显式转交错误处理中间件
   }
 });
 
 // 错误处理中间件签名固定为 (err, req, res, next)，必须四个参数
+// 注册位置：放在所有业务路由之后
 app.use((err, req, res, next) =&gt; {
-  console.error(err);
-  res.status(err.status ?? 500).json({ error: err.message ?? "internal" });
+  console.error(err);         // 堆栈只打在服务端日志
+  const status = err.status ?? 500;
+  res.status(status).json({ error: err.message ?? "internal" });
 });</code></pre>
   <ul>
-    <li>异步路由里抛出的错误要 <code>next(err)</code> 显式转交，否则会落到未处理异常。</li>
-    <li>对外只返回错误信息，堆栈只打在服务端日志。</li>
+    <li><b>同步抛出</b>：路由内 <code>throw</code> 会被框架自动送到错误处理中间件。</li>
+    <li><b>异步 reject</b>：Express 4 不会自动捕获 Promise 失败，必须在 <code>catch</code> 里 <code>next(err)</code>，否则会变成未处理异常。</li>
+    <li>错误处理中间件必须写满四个参数，缺一个会被当成普通中间件。</li>
+    <li>对外响应只给错误信息与状态码，不把堆栈、内部路径暴露给客户端。</li>
   </ul>
 
   <h3>入参校验与结构约定</h3>
+  <p>请求体是外部不可信输入，在进入业务逻辑前先用 schema 校验字段是否齐全、类型是否正确、取值是否合法；不合法直接返回 400，避免脏数据传到服务层或数据库。</p>
   <pre><code>import { z } from "zod";
 
 const ChatSchema = z.object({ message: z.string().min(1) });
@@ -150,6 +212,16 @@ app.post("/chat", (req, res, next) =&gt; {
     <li>路由层只做参数收发与响应；业务逻辑放服务层；数据访问单独一层，便于测试与替换。</li>
     <li>依赖通过参数注入（DI）而非在模块内直接 new，方便替换数据库/模型客户端做测试。</li>
   </ul>
+
+  <h3>Express vs Fastify 怎么选</h3>
+  <table>
+    <tr><th>维度</th><th>Express</th><th>Fastify</th></tr>
+    <tr><td>定位</td><td>老牌、生态最大、中间件最多</td><td>高性能、内建 JSON Schema 校验与序列化</td></tr>
+    <tr><td>路由</td><td>成熟，文档/教程多</td><td>API 风格接近 Express，插件体系清晰</td></tr>
+    <tr><td>校验</td><td>常配合 Zod/Joi 中间件</td><td>内建 schema 校验与序列化优化</td></tr>
+    <tr><td>适用</td><td>快速落地、找现成方案</td><td>对吞吐与规范校验要求高的服务</td></tr>
+  </table>
+  <div class="tip">两者路由与中间件思路一致，先掌握一套，另一套可平移。本项目示例以 Express 为主。</div>
 </section>
 
 <section>
@@ -250,6 +322,14 @@ app.post("/items", (req, res, next) => {
   <details class="recall">
     <summary>3. 生产环境入参为什么要统一校验？</summary>
     <div class="body">在入口用 schema 校验字段与类型，拒绝非法字段再进业务逻辑，避免脏数据传到下游。</div>
+  </details>
+  <details class="recall">
+    <summary>4. 所有路由都不匹配时怎么处理？404 兜底应放在哪？</summary>
+    <div class="body">在业务路由之后注册一个兜底中间件，返回 404 与统一 JSON；必须放在最后，否则会抢先匹配正常路由。</div>
+  </details>
+  <details class="recall">
+    <summary>5. 中间件的注册顺序为什么重要？</summary>
+    <div class="body">执行顺序等于注册顺序：解析体、日志、鉴权等要先跑的放前面；404 与错误处理兜底放最后。顺序错了会出现读不到 body、鉴权漏拦等问题。</div>
   </details>
 </section>
 
