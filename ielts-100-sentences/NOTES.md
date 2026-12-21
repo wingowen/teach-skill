@@ -48,3 +48,10 @@
 - 建表：`scripts/supabase-schema.sql`（含 RLS，anon 可读写）；连接信息填 `assets/config.js`。
 - 首页 / 学科首页的「今日到期」直接查 `next_review <= today`，按学科前缀过滤。
 - 已知取舍：RLS 对 anon 全开，拿到 anon key 的人能读到学习进度（无隐私内容）；要隔离需改用 Supabase Auth。
+
+## AI 问答助手（2026-12-21）
+
+- 课程页右下「AI」圆形按钮（在导图按钮上方），点开右侧对话面板，流式输出。
+- 前端 `assets/ai.js`；模型配置在 `assets/config.js` 的 `window.TEACH_AI`，默认 `glm-4.7-flash`，限流时函数内自动降级 `glm-4.5-flash`。
+- 智谱接口的 CORS 预检不返 ACAO，浏览器不能直连，故走 Supabase Edge Function `teach-skill-ai` 代理；密钥放函数 Secret `GLM_API_KEY`，不进仓库。
+- 每次提问自动带本页上下文（标题、导语、目标、正文前 2200 字）。

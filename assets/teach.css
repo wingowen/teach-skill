@@ -181,3 +181,46 @@ footer.ask { margin-top: 2rem; color: var(--soft); font-size: .9rem; }
 .profile-input {
   font: inherit; padding: 6px 10px; border: 1px solid #bfc7d4; border-radius: 6px; min-width: 10em;
 }
+
+/* AI 问答助手（assets/ai.js） */
+.ai-fab {
+  position: fixed; right: 1rem; bottom: 4.2rem; z-index: 51;
+  width: 3rem; height: 3rem; border-radius: 50%; border: 0; cursor: pointer;
+  background: #2d3a4d; color: #fff; font-size: .95rem; font-weight: 700; letter-spacing: .02em;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .22);
+}
+.ai-fab:hover { background: #1f2937; }
+.ai-fab.active { background: var(--accent, #5b7bb5); }
+
+.ai-panel {
+  position: fixed; top: 0; right: 0; height: 100%; width: 380px; max-width: 92vw;
+  background: var(--card, #fff); border-left: 1px solid var(--line, #e3e3dd);
+  z-index: 70; transform: translateX(100%); transition: transform .25s ease;
+  display: flex; flex-direction: column; padding: 1rem;
+}
+.ai-panel.open { transform: translateX(0); }
+.ai-head { display: flex; align-items: center; gap: .5rem; margin-bottom: .6rem; }
+.ai-title { font-weight: 600; }
+.ai-model { font-size: 11px; color: #8a93a3; border: 1px solid #dfe3ea; border-radius: 999px; padding: 1px 7px; }
+.ai-close { margin-left: auto; border: 0; background: none; font-size: 1.3rem; line-height: 1; cursor: pointer; color: #7b8494; }
+
+.ai-log { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: .5rem; padding: .25rem 0; }
+.ai-msg { font-size: 14px; line-height: 1.55; padding: .5rem .7rem; border-radius: 10px; white-space: pre-wrap; max-width: 95%; }
+.ai-msg.assistant { background: #f4f5f2; color: #26303d; align-self: flex-start; }
+.ai-msg.user { background: #2d3a4d; color: #fff; align-self: flex-end; }
+.ai-msg.streaming::after { content: "▍"; opacity: .5; }
+.ai-hint { font-size: 12px; color: #8a93a3; margin: .4rem 0; }
+.ai-composer { display: flex; gap: .4rem; align-items: flex-end; }
+.ai-input {
+  flex: 1; font: inherit; font-size: 14px; padding: .45rem .6rem; border: 1px solid #bfc7d4;
+  border-radius: 8px; resize: none; line-height: 1.4;
+}
+.ai-send {
+  font: inherit; font-size: 14px; padding: .45rem .8rem; border: 0; border-radius: 8px;
+  background: #2d3a4d; color: #fff; cursor: pointer;
+}
+.ai-send:disabled { opacity: .5; cursor: default; }
+
+@media (max-width: 480px) {
+  .ai-panel { width: 100%; max-width: 100%; border-left: 0; }
+}

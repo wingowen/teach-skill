@@ -6,3 +6,11 @@ window.TEACH_SB = {
   url: "https://jztngmcskjdecbkltcvx.supabase.co",
   anonKey: "sb_publishable_lf9eaOItbCCvFHNwRtAFjg_Fx78H-eN"
 };
+
+/* AI 问答助手：地址指向已部署的 Edge Function（supabase/functions/teach-skill-ai）。
+   模型密钥只存在函数的 GLM_API_KEY Secret 里，不落到前端。 */
+window.TEACH_AI = {
+  endpoint: "https://jztngmcskjdecbkltcvx.supabase.co/functions/v1/teach-skill-ai",
+  anonKey: "sb_publishable_lf9eaOItbCCvFHNwRtAFjg_Fx78H-eN",
+  model: "glm-4.7-flash"
+};

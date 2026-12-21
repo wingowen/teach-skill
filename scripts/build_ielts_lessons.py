@@ -293,6 +293,7 @@ def head(num: int, seq: int, title: str, topic: str, objective: str, minutes: in
   <script src="../../assets/quiz.js" defer></script>
   <script src="../../assets/config.js"></script>
   <script src="../../assets/review.js" defer></script>
+  <script src="../../assets/ai.js" defer></script>
 </head>
 <body>
 <div class="wrap">
