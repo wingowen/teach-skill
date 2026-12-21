@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta type="lesson" subject="AI 应用开发" seq="7" topic="Node 后端框架：Express / Fastify、路由、中间件、错误处理与 API 模式"
+  <meta type="lesson" subject="AI 应用开发" seq="8" topic="Node 后端框架：Express / Fastify、路由、中间件、错误处理与 API 模式"
         objective="理解框架相对裸 http 解决了什么，掌握路由、中间件链、统一错误处理、入参校验、鉴权、日志与 API 响应约定，能在 Express 与 Fastify 间做选择"
         mission_link="把裸 http 服务升级成可维护的后端框架应用" est_minutes="30" status="new" record=""
         created="2026-12-20" cssclass="teach">
-  <title>0007 Node 后端框架</title>
+  <title>0008 Node 后端框架</title>
   <link rel="stylesheet" href="../../assets/teach.css">
   <link rel="stylesheet" href="../../assets/mindmap.css">
   <script src="../../assets/mindmap-engine.js" defer></script>
@@ -16,7 +16,7 @@
 <body>
 <div class="wrap">
 <header class="lesson-head">
-  <h1>0007 · Node 后端框架</h1>
+  <h1>0008 · Node 后端框架</h1>
   <p class="lead">一句话结论：框架在裸 <code>http</code> 之上补了路由分发、中间件链、请求解析和错误处理；选 Express 图生态成熟，选 Fastify 图性能与内建校验，核心概念（路由/中间件/错误兜底）两边相通。</p>
 </header>
 
@@ -36,7 +36,7 @@
   <h3>从裸 http 到框架：分别替掉了哪段手写代码</h3>
   <p>前面用 <code>node:http</code> 手写服务时要自己写：用 <code>if/else</code> 按 <code>method + url</code> 分支、监听 <code>data/end</code> 收集请求体、手动 <code>setHeader</code> 与 <code>end</code>、每个分支重复处理错误。框架把这些重复劳动抽成了固定机制：一张路由表、一条中间件链、一套响应 helper、一个统一错误兜底。</p>
   <table>
-    <tr><th>裸 http 手写（0009）</th><th>框架对应机制</th><th>带来的好处</th></tr>
+    <tr><th>裸 http 手写（0007）</th><th>框架对应机制</th><th>带来的好处</th></tr>
     <tr><td>一串 <code>if (method === … &amp;&amp; url === …)</code> 分支</td><td>声明式路由：<code>app.get/post/…</code> 按方法+路径注册</td><td>路由集中可读，新增端点不改分发主干</td></tr>
     <tr><td>手写 <code>readBody</code> 收集 chunks 再 <code>JSON.parse</code></td><td>解析中间件（如 <code>express.json()</code>）把结果挂到 <code>req.body</code></td><td>业务路由直接读 body，不用重复写收集逻辑</td></tr>
     <tr><td>每个分支重复 <code>setHeader</code>、<code>JSON.stringify</code>、<code>end</code></td><td>响应 helper：<code>res.json()</code>、<code>res.status()</code></td><td>少写样板，响应格式统一</td></tr>
@@ -148,7 +148,7 @@ app.get("/me", auth, (req, res) =&gt; res.json(req.user));</code></pre>
   <div class="tip">注册顺序就是执行顺序：解析体、日志这类要先跑的放前面；404 与错误处理这类兜底放最后。</div>
 
   <h3>请求体解析：替代手写 readBody</h3>
-  <p>0009 里手动监听 <code>data/end</code> 收集 chunks、再 <code>JSON.parse</code>；框架用解析中间件把这一步标准化：<code>express.json()</code> 收集完请求体并解析成对象，挂到 <code>req.body</code>，业务路由直接读取即可。</p>
+  <p>0007 里手动监听 <code>data/end</code> 收集 chunks、再 <code>JSON.parse</code>；框架用解析中间件把这一步标准化：<code>express.json()</code> 收集完请求体并解析成对象，挂到 <code>req.body</code>，业务路由直接读取即可。</p>
   <pre><code>app.use(express.json());   // 解析 Content-Type: application/json 的请求体
 // 未挂这个中间件时，req.body 是 undefined，POST 路由读不到数据</code></pre>
   <ul>
@@ -342,8 +342,8 @@ app.post("/items", (req, res, next) => {
 
 <nav class="links">
   <a href="../index.html">学科首页</a>
-  <a href="0006-streams-buffer.html">上一课：流与 Buffer</a>
-  <a href="0008-node-engineering.html">下一课：Node 工程化</a>
+  <a href="0007-node-http-minimal-service.html">上一课：Node 最小 HTTP 服务</a>
+  <a href="0009-node-engineering.html">下一课：Node 工程化</a>
   <a href="../reference/术语表.html">术语表</a>
 </nav>
 
