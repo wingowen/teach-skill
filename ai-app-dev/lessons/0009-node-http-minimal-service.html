@@ -59,6 +59,25 @@ server.listen(3000, () =&gt; console.log("listening on :3000"));</code></pre>
 
   <h3>状态码与路由</h3>
   <p>默认 <code>res.statusCode</code> 是 200。常见码：200 成功、201 已创建、400 参数错、404 不存在、500 服务端错。路由按 <code>method + 路径</code> 匹配；<code>req.url</code> 带查询串，用 <code>.split("?")[0]</code> 取纯路径，查询参数用 <code>new URL(req.url, "http://localhost").searchParams</code> 解析。</p>
+  <pre><code>const server = http.createServer((req, res) =&gt; {
+  const url = new URL(req.url, "http://localhost");
+  const path = url.pathname;
+
+  if (req.method === "GET" &amp;&amp; path === "/healthz") {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ status: "up" }));
+  } else if (req.method === "GET" &amp;&amp; path.startsWith("/items/")) {
+    const id = path.slice("/items/".length);
+    res.end(JSON.stringify({ id }));
+  } else {
+    res.writeHead(404, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ error: "not found" }));
+  }
+});</code></pre>
+  <ul>
+    <li>裸 http 没有路由表，每个分支要自己判断方法与路径、设状态码和响应头、调 <code>end</code>。</li>
+    <li>所有分支都不命中时，要主动回 404；否则响应会一直挂着直到超时。</li>
+  </ul>
 
   <h3>读 JSON 请求体（POST）</h3>
   <p><code>req</code> 是可读流，体可能分多块到达，监听 <code>data</code> 收集、<code>end</code> 再解析：</p>

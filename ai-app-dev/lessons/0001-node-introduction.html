@@ -40,14 +40,36 @@
     <li>它的设计取向：高并发、I/O 密集场景（聊天、API、代理、实时推送），而不是 CPU 重计算。</li>
   </ul>
 
+  <h3>第一个 Node 程序</h3>
+  <p>Node 程序就是一个 JS 文件，用 <code>node 文件路径</code> 执行。下面这个文件打印一句话并退出：</p>
+  <pre><code>// hello.js
+console.log("hello, Node");
+console.log("版本:", process.version);
+
+// 终端运行
+// node hello.js</code></pre>
+  <ul>
+    <li><code>node -v</code> 查看安装版本；<code>node -e "语句"</code> 直接执行一段内联脚本，不落地文件。</li>
+    <li>输入 <code>node</code> 回车进入 REPL 交互环境，可逐行敲表达式试算；<code>.exit</code> 退出。</li>
+    <li>脚本执行完、事件循环里没有待处理任务时，进程自动退出。</li>
+  </ul>
+
   <h3>Node 由什么构成</h3>
   <table>
     <tr><th>组成</th><th>作用</th></tr>
-    <tr><td>V8 引擎</td><td>Google 开源的 JS 解释/编译引擎，负责执行语法与运行时语义</td></tr>
+    <tr><td>V8 引擎</td><td>Google 开源的 JS 引擎，负责执行语法与运行时语义（浏览器里也用它）</td></tr>
     <tr><td>libuv</td><td>跨平台 C 库，提供事件循环、异步 I/O、线程池</td></tr>
     <tr><td>内置模块</td><td><code>fs</code>、<code>http</code>、<code>path</code>、<code>os</code>、<code>events</code> 等操作系统能力</td></tr>
     <tr><td>npm</td><td>包注册与依赖管理生态</td></tr>
   </table>
+  <p>协作链路：你写的 JS 代码交给 V8 执行；代码调用内置模块（如读文件、起服务），内置模块再经 libuv 与操作系统打交道；异步完成的结果通过事件循环回到 JS 层。</p>
+
+  <h3>运行模型：单线程主线程 + 事件循环</h3>
+  <ul>
+    <li>JS 业务逻辑跑在一条主线程上，同一时刻只执行一段代码；这也是它没有浏览器那种多线程共享页面状态问题的原因。</li>
+    <li>遇到网络、数据库、文件等 I/O，主线程不原地等待，而是把任务交给底层（libuv 线程池 / 操作系统），继续处理下一个请求；I/O 完成后回调再回到主线程。</li>
+    <li>因此大量「等待 I/O」的并发场景，单线程也能扛住高并发；但一段长时间占住主线程的同步计算会堵住所有后续任务（事件循环细节见 0004）。</li>
+  </ul>
 
   <h3>Node JS vs 浏览器 JS</h3>
   <table>
@@ -59,7 +81,24 @@
     <tr><td>输入输出</td><td>用户交互、页面渲染</td><td>文件、数据库、HTTP、子进程</td></tr>
     <tr><td>模块系统</td><td>早期无标准，现支持 ESM</td><td>原生支持 CJS，现也支持 ESM</td></tr>
   </table>
-  <p>共同点：核心语言规范（类型、闭包、异步、原型等）一致，学会的 JS 语法两边通用。</p>
+  <p>共同点：核心语言规范（类型、闭包、异步、原型等）一致，学会的 JS 语法两边通用。差别只在「宿主提供的 API」：浏览器给 DOM/BOM，Node 给文件、网络、进程。</p>
+  <pre><code>// 同一段意图，两边能调用的 API 不同
+// 浏览器：操作页面
+document.querySelector("h1").textContent = "hi";
+
+// Node：没有 document；能读文件、起服务
+import { readFile } from "node:fs/promises";
+const text = await readFile("./data.txt", "utf8");</code></pre>
+
+  <h3>process：当前进程信息</h3>
+  <table>
+    <tr><th>字段 / 方法</th><th>含义</th></tr>
+    <tr><td><code>process.version</code></td><td>Node 版本号</td></tr>
+    <tr><td><code>process.argv</code></td><td>命令行参数数组（前两项为 node 路径与脚本路径）</td></tr>
+    <tr><td><code>process.env</code></td><td>环境变量对象</td></tr>
+    <tr><td><code>process.cwd()</code></td><td>当前工作目录</td></tr>
+    <tr><td><code>process.exit(code)</code></td><td>主动结束进程</td></tr>
+  </table>
 
   <h3>适合 / 不适合 Node 的场景</h3>
   <table>

@@ -51,7 +51,12 @@
     <tr><td><code>check</code></td><td><code>setImmediate</code> 回调</td></tr>
     <tr><td><code>close callbacks</code></td><td>关闭事件（如 <code>socket.on('close')</code>）</td></tr>
   </table>
-  <p>每个阶段之间，会先清空该阶段产生的微任务队列。</p>
+  <p>事件循环每转一圈，按上表阶段依次处理宏任务；每个阶段之间、以及当前同步代码结束后，都会先把微任务队列全部清空，再进入下一个宏任务。可以按下面的顺序理解一轮：</p>
+  <ol>
+    <li>先执行当前同步代码（脚本主体、回调里的同步部分）。</li>
+    <li>同步代码结束，清空所有微任务（Promise 回调、<code>nextTick</code> 等）；微任务里再产生的微任务也在这一轮清空。</li>
+    <li>进入事件循环各阶段，取出一个宏任务执行；执行完再清空微任务，然后取下一个宏任务。</li>
+  </ol>
 
   <h3>宏任务与微任务</h3>
   <table>
@@ -66,6 +71,16 @@ setTimeout(() =&gt; console.log("macrotask"), 0);
 
 console.log("sync end");
 // 输出顺序：sync start → sync end → microtask → macrotask</code></pre>
+  <pre><code>// 嵌套：微任务里再注册宏任务
+console.log("A 同步");
+Promise.resolve().then(() =&gt; {
+  console.log("B 微任务");
+  setTimeout(() =&gt; console.log("C 嵌套宏任务"), 0);
+});
+setTimeout(() =&gt; console.log("D 宏任务"), 0);
+console.log("E 同步");
+// 顺序：A → E → B → D → C
+// B 是微任务先跑；B 里注册的 C 是宏任务，排到宏任务队列末尾，晚于 D</code></pre>
   <div class="warn">别依赖 <code>setTimeout(cb, 0)</code> 去保证顺序；它会被排到宏任务，微任务先跑完。</div>
 
   <h3>阻塞主线程的陷阱</h3>
