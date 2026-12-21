@@ -40,6 +40,10 @@
     <tr><td>Docker</td><td>环境封装与交付</td><td>依赖固化、一致运行、可复现</td></tr>
   </table>
 
+  <h3>为什么要容器化</h3>
+  <p>直接在服务器上装依赖，会遇到本机能跑、换台机器就挂：Python/Node 版本不同、系统库缺失、依赖互相冲突。Docker 把应用和它的运行环境一起打进镜像，在任何装了 Docker 的机器上都按同一方式启动，消除「环境差异」。</p>
+  <p>一条典型部署链路：代码提交 Git → 按 Dockerfile 构建镜像 → 镜像推到镜像仓库（或传到服务器）→ 服务器拉取并 <code>docker run</code> 启动 → 端口映射 / 反向代理对外提供服务。</p>
+
   <h3>Dockerfile 逐段说明</h3>
   <pre><code>FROM python:3.12-slim          # 基础镜像：版本固定，slim 体积小
 WORKDIR /app                   # 容器内工作目录

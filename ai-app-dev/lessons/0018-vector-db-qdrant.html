@@ -32,6 +32,9 @@
 <section>
   <h2>知识</h2>
 
+  <h3>为什么需要向量库</h3>
+  <p>0017 在内存里遍历所有向量算余弦，数据量小够用；切片涨到几千几万条后，全量遍历慢、不持久、也没法按来源/标签筛。向量库把向量持久化，用索引加速相似度检索，并支持在检索前按 payload 条件过滤。</p>
+
   <h3>核心概念对照</h3>
   <table>
     <tr><th>概念</th><th>含义</th><th>对应操作</th></tr>
@@ -81,6 +84,7 @@ for point in hits.points:
     <li>Cosine 看方向，对长度不敏感，文本检索最常用；Euclidean 看几何距离；Dot product 用于已归一化向量。</li>
     <li>度量在建库时定死，换度量要重建 collection。</li>
     <li>规模上来后关注 HNSW 近似索引、召回率与延迟；内存模式只适合开发。</li>
+    <li>部署模式：<code>:memory:</code> 进程内库只用于练手；生产起 Qdrant 服务（本地容器或托管），客户端用 <code>QdrantClient(url=..., api_key=...)</code> 连接，数据持久化到库内。</li>
   </ul>
 </section>
 

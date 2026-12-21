@@ -41,6 +41,14 @@
     <tr><td>输入</td><td>user</td><td>本轮具体内容</td></tr>
     <tr><td>示例</td><td>assistant / user</td><td>给 1 个样例定格式</td></tr>
   </table>
+  <p>一条完整请求的消息数组长这样：<code>system</code> 放角色与规则，<code>user</code> 放本轮输入，可选一对 <code>user/assistant</code> 做样例：</p>
+  <pre><code>messages = [
+    {"role": "system", "content": "你是新闻分析器。只输出 JSON，不要解释。"},
+    {"role": "user", "content": "新闻：{本轮原文}"},
+    # 可选样例（few-shot）：
+    {"role": "user", "content": "新闻：某公司发布新手机"},
+    {"role": "assistant", "content": '{"summary":"发布新品","sentiment":"neutral","topics":["消费电子"]}'},
+]</code></pre>
 
   <h3>结构化输出两层保障</h3>
   <ol>

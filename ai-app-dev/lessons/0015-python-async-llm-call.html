@@ -77,17 +77,30 @@ asyncio.run(main())</code></pre>
   </ul>
 
   <h3>流式 SSE 解析</h3>
-  <pre><code>async for line in resp.aiter_lines():
-    if not line.startswith("data:"): continue
-    payload = line[5:].strip()
-    if payload == "[DONE]": break
-    chunk = json.loads(payload)
-    delta = chunk["choices"][0].get("delta", {}).get("content")
-    if delta: print(delta, end="", flush=True)</code></pre>
+  <p>开 <code>stream: True</code> 后，响应用 <code>client.stream</code> 进上下文管理器，再逐行读 SSE；每条 <code>data:</code> 后是一段 JSON，增量在 <code>delta.content</code>：</p>
+  <pre><code>payload = {"model": MODEL, "messages": [...], "stream": True}
+
+async with client.stream("POST", url, json=payload, headers=h) as resp:
+    async for line in resp.aiter_lines():
+        if not line.startswith("data:"):
+            continue
+        item = line[5:].strip()
+        if item == "[DONE]":
+            break
+        chunk = json.loads(item)
+        delta = chunk["choices"][0].get("delta", {}).get("content")
+        if delta:
+            print(delta, end="", flush=True)</code></pre>
   <ul>
     <li>跳过空行和心跳行；<code>delta.content</code> 可能为 <code>None</code>，要判空。</li>
     <li>收到 <code>[DONE]</code> 结束流。</li>
   </ul>
+  <table>
+    <tr><th>对比</th><th>非流式</th><th>流式</th></tr>
+    <tr><td>请求参数</td><td>不传 <code>stream</code></td><td><code>stream: True</code></td></tr>
+    <tr><td>回答字段</td><td><code>choices[0].message.content</code> 整段</td><td>多段 <code>choices[0].delta.content</code> 增量拼接</td></tr>
+    <tr><td>读取方式</td><td>一次 <code>resp.json()</code></td><td><code>aiter_lines</code> 逐行解析 SSE</td></tr>
+  </table>
 
   <h3>错误与超时兜底</h3>
   <table>

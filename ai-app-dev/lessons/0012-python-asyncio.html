@@ -51,6 +51,16 @@ async def main():
     print(result)
 
 asyncio.run(main())                # 入口：启动事件循环</code></pre>
+  <ul>
+    <li><code>async def</code> 调用后只是一个协程对象，<b>不会立刻执行</b>；必须由事件循环调度（<code>await</code>、<code>gather</code>、<code>create_task</code>）才会跑。</li>
+    <li>这与 Node 的事件循环模型相通：单线程跑业务代码，遇到 I/O 等待就让出，完成后回调回来；<code>await</code> 对应「挂起等结果」，<code>asyncio.sleep</code> 对应不阻塞的异步等待。</li>
+  </ul>
+  <table>
+    <tr><th>Node 事件循环</th><th>asyncio</th><th>共同含义</th></tr>
+    <tr><td>主线程 + 事件循环</td><td>单线程 + 事件循环</td><td>业务代码串行调度，靠等待时切换支撑并发</td></tr>
+    <tr><td>Promise / 回调</td><td>协程 / await</td><td>描述一个异步结果与后续处理</td></tr>
+    <tr><td>setTimeout 等宏任务</td><td>sleep、I/O 回调</td><td>等待完成后再回到循环</td></tr>
+  </table>
 
   <h3>串行 vs 并发</h3>
   <pre><code># 串行：一个完成再下一个，总耗时叠加
@@ -73,6 +83,10 @@ async def parallel():
     <tr><td><code>asyncio.create_task</code></td><td>把协程打包成任务尽快排入循环</td></tr>
     <tr><td><code>asyncio.Semaphore</code></td><td>限并发数，避免下游被打爆</td></tr>
   </table>
+  <ul>
+    <li><code>gather(..., return_exceptions=True)</code>：把异常当成结果返回，不让一个失败拖垮整批；默认 <code>False</code>，任一抛异常会立即向上传出。</li>
+    <li>想让协程先在后台跑、不立即 <code>await</code>（如边发请求边准备别的），用 <code>create_task</code> 排入循环；需要结果时再 <code>await</code> 这个任务。</li>
+  </ul>
 
   <h3>阻塞事件循环的陷阱</h3>
   <ul>
