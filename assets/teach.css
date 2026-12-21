@@ -1,0 +1,167 @@
+/* teach.css — 跨课共享样式（v1）
+   原则：可读排版、适合打印；不在 lesson 内联大块样式。 */
+
+:root {
+  --ink: #1a1a1a;
+  --soft: #555;
+  --line: #d9d9d9;
+  --bg: #fdfdfb;
+  --card: #ffffff;
+  --accent: #2b6cb0;
+  --accent-soft: #ebf3fb;
+  --ok: #2f855a;
+  --warn: #b7791f;
+  --radius: 10px;
+  --max: 720px;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 2rem 1.25rem 5rem;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  line-height: 1.7;
+  font-size: 16px;
+}
+
+.wrap { max-width: var(--max); margin: 0 auto; }
+
+header.lesson-head { margin-bottom: 1.5rem; }
+
+h1 { font-size: 1.6rem; line-height: 1.3; margin: 0 0 .5rem; }
+h2 { font-size: 1.15rem; margin: 2rem 0 .75rem; border-bottom: 1px solid var(--line); padding-bottom: .25rem; }
+p { margin: .75rem 0; }
+a { color: var(--accent); }
+
+.lead {
+  font-size: 1.05rem;
+  background: var(--accent-soft);
+  border-left: 3px solid var(--accent);
+  padding: .75rem 1rem;
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+/* 折叠提取练习 */
+details.recall {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  margin: 1rem 0;
+}
+details.recall summary {
+  cursor: pointer;
+  padding: .75rem 1rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+details.recall .body { padding: 0 1rem 1rem; color: var(--soft); }
+
+/* 表格 */
+table { border-collapse: collapse; width: 100%; margin: 1rem 0; font-size: .92rem; }
+th, td { border: 1px solid var(--line); padding: .5rem .75rem; text-align: left; vertical-align: top; }
+th { background: #f4f4f0; }
+
+/* 代码 */
+pre {
+  background: #f5f5f2;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: .9rem 1rem;
+  overflow-x: auto;
+  font-size: .88rem;
+  line-height: 1.55;
+}
+code { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+p code, li code, td code { background: #f0f0ec; padding: 0 .25rem; border-radius: 4px; }
+
+/* 列表 */
+ul, ol { padding-left: 1.4rem; }
+li { margin: .35rem 0; }
+
+/* 提示块 */
+.tip { background: #f0f7f2; border-left: 3px solid var(--ok); padding: .6rem 1rem; border-radius: 0 var(--radius) var(--radius) 0; }
+.warn { background: #fdf6ec; border-left: 3px solid var(--warn); padding: .6rem 1rem; border-radius: 0 var(--radius) var(--radius) 0; }
+
+/* 测验小组件 */
+.quiz { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.1rem; margin: 1.25rem 0; }
+.quiz .q { font-weight: 600; margin-bottom: .6rem; }
+.quiz label {
+  display: block;
+  padding: .5rem .75rem;
+  margin: .4rem 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.quiz label:hover { background: var(--accent-soft); }
+.quiz input { margin-right: .5rem; }
+.quiz .feedback { margin-top: .6rem; font-size: .92rem; min-height: 1.2em; white-space: pre-line; }
+.quiz .feedback.ok { color: var(--ok); }
+.quiz .feedback.no { color: #c53030; }
+
+/* 行内术语 + 小浮层（A 方案）：桌面 hover / 移动端点按聚焦显浮层；词条本体不跳转，跳转入口在浮层内 */
+.term {
+  color: var(--accent);
+  border-bottom: 1px dashed var(--accent);
+  position: relative;
+  cursor: pointer;
+}
+.term .pop {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  z-index: 20;
+  width: 260px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .12);
+  padding: .6rem .75rem;
+  font-size: .86rem;
+  line-height: 1.5;
+  color: var(--ink);
+  display: none;
+}
+.term .pop .goto {
+  display: block;
+  margin-top: .35rem;
+  color: var(--accent);
+  font-size: .82rem;
+  text-decoration: none;
+}
+.term .pop .goto:hover { text-decoration: underline; }
+.term:hover .pop,
+.term:focus .pop,
+.term:focus-within .pop { display: block; }
+@media (max-width: 480px) {
+  .term .pop { width: 220px; }
+}
+
+/* 资源与互链 */
+.src { font-size: .92rem; color: var(--soft); }
+nav.links { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid var(--line); font-size: .92rem; }
+nav.links a { margin-right: 1rem; }
+
+footer.ask { margin-top: 2rem; color: var(--soft); font-size: .9rem; }
+
+/* 语言类课程：原句、音标、配图、词表 */
+.sent { background: #f7f7f3; border-left: 3px solid var(--accent); padding: .75rem 1rem; border-radius: 0 var(--radius) var(--radius) 0; margin: 1rem 0; }
+.sent .en { font-size: 1.06rem; line-height: 1.75; margin: .2rem 0; }
+.sent .zh { color: var(--soft); margin: .4rem 0 0; }
+.sent .from { font-size: .85rem; color: var(--soft); margin: .25rem 0 0; }
+.ipa { color: var(--soft); font-size: .92em; white-space: nowrap; }
+.figure { margin: .75rem 0; }
+.figure img { max-width: 100%; max-height: 260px; object-fit: cover; border-radius: var(--radius); display: block; }
+.figure figcaption { font-size: .85rem; color: var(--soft); margin-top: .35rem; }
+.wl td:first-child { font-weight: 600; }
+
+/* 打印 */
+@media print {
+  body { background: #fff; }
+  .quiz label { border-color: #ccc; }
+  details.recall .body { display: block !important; }
+}

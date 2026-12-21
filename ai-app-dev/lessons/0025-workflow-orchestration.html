@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta type="lesson" subject="AI 应用开发" seq="25" topic="AI 应用工作流编排"
+        objective="把多步 AI 任务串成 DAG 工作流，定义节点、分支、状态与兜底，能函数式实现并加质量回退"
+        mission_link="支撑可复用、可监控的复杂 AI 交付" est_minutes="15" status="new" record=""
+        created="2026-12-20" cssclass="teach">
+  <title>0025 AI 应用工作流编排</title>
+  <link rel="stylesheet" href="../../assets/teach.css">
+  <link rel="stylesheet" href="../../assets/mindmap.css">
+  <script src="../../assets/mindmap-engine.js" defer></script>
+  <script src="../../assets/quiz.js" defer></script>
+</head>
+<body>
+<div class="wrap">
+<header class="lesson-head">
+  <h1>0025 · AI 应用工作流编排</h1>
+  <p class="lead">一句话结论：工作流 = 把 LLM 节点、工具节点、判断节点按 DAG 连起来；数据沿边流动，分支由条件决定，节点间靠明确的数据契约衔接。</p>
+</header>
+
+<section>
+  <h2>先回忆</h2>
+  <details class="recall">
+    <summary>点开看答案</summary>
+    <div class="body">
+      节点类型：LLM 调用、工具/代码、检索、条件分支、汇总；DAG 要求无环。每个节点输入输出有明确 schema，跨节点共享的数据放状态对象里。
+    </div>
+  </details>
+</section>
+
+<section>
+  <h2>知识</h2>
+
+  <h3>节点类型</h3>
+  <table>
+    <tr><th>节点</th><th>职责</th><th>输入 → 输出</th></tr>
+    <tr><td>LLM 节点</td><td>调用模型生成 / 总结</td><td>上下文 → 文本</td></tr>
+    <tr><td>工具 / 代码节点</td><td>调外部 API、跑计算</td><td>参数 → 结果</td></tr>
+    <tr><td>检索节点</td><td>从知识库召回材料</td><td>问题 → 切片</td></tr>
+    <tr><td>条件分支</td><td>按结果选路径</td><td>状态 → 分支</td></tr>
+    <tr><td>汇总节点</td><td>合并多支路结果</td><td>多路 → 统一输出</td></tr>
+  </table>
+
+  <h3>典型内容生成 DAG</h3>
+  <pre><code>输入主题
+  → [LLM] 列大纲
+  → [LLM] 逐段扩写
+  → [检索] 补资料
+  → [LLM] 润色定稿
+  → [条件] 质量不达标回到润色
+  → 输出</code></pre>
+  <p>DAG 要求：有方向、无环；回退分支要受次数限制，避免死循环。</p>
+
+  <h3>状态契约</h3>
+  <pre><code>state = {"topic": "AI 应用开发", "outline": None, "draft": None, "retry": 0}</code></pre>
+  <ul>
+    <li>节点读状态里需要的字段，把结果写回状态。</li>
+    <li>字段名在节点间保持一致，避免隐式约定。</li>
+  </ul>
+
+  <h3>函数式最小实现</h3>
+  <pre><code>def workflow(topic, llm, retrieve) -&gt; str:
+    state = {"topic": topic, "outline": None, "draft": None, "retry": 0}
+    state["outline"] = llm(f"列大纲：{state['topic']}")
+    state["draft"] = llm(f"按大纲扩写：{state['outline']}")
+    materials = retrieve(state["topic"])
+    state["draft"] = llm(f"依据资料润色：{state['draft']}\n资料：{materials}")
+
+    while not quality_ok(state["draft"]) and state["retry"] &lt; 1:
+        state["retry"] += 1
+        state["draft"] = llm(f"再润色：{state['draft']}")
+    return state["draft"]</code></pre>
+
+  <h3>编排关注点</h3>
+  <table>
+    <tr><th>关注点</th><th>做法</th></tr>
+    <tr><td>可复用</td><td>节点抽成独立单元，换输入不重写逻辑</td></tr>
+    <tr><td>可观测</td><td>记录每节点输入输出、耗时、失败原因</td></tr>
+    <tr><td>可重试</td><td>外部调用失败按策略重试，限次数</td></tr>
+    <tr><td>分支与兜底</td><td>条件走哪条路、失败回退到哪一步</td></tr>
+    <tr><td>状态管理</td><td>跨节点共享数据放状态对象，明确字段</td></tr>
+    <tr><td>幂等</td><td>重试同一节点不产生重复副作用</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>技能练习</h2>
+
+  <div class="quiz">
+    <div class="q">Q1. DAG 工作流对节点之间的关系有什么硬性要求？</div>
+    <label><input type="radio" name="q1" data-correct="0">所有节点必须串行，不能有分支</label>
+    <label><input type="radio" name="q1" data-correct="1">有方向且无环，回退分支须限次数</label>
+    <label><input type="radio" name="q1" data-correct="0">节点之间不能共享状态</label>
+    <div class="feedback"></div>
+  </div>
+
+  <div class="quiz">
+    <div class="q">Q2. 有副作用的节点被重试时，应当保证？</div>
+    <label><input type="radio" name="q2" data-correct="0">每次重试都重新写入一次外部数据</label>
+    <label><input type="radio" name="q2" data-correct="1">幂等，重试不产生重复副作用</label>
+    <label><input type="radio" name="q2" data-correct="0">跳过重试直接失败退出</label>
+    <div class="feedback"></div>
+  </div>
+
+  <ol>
+    <li>画一个「文章生成」DAG，标注每个节点类型与输入输出字段。</li>
+    <li>用函数式代码串起：大纲 → 扩写 → 检索补资料 → 定稿。</li>
+    <li>加质量判断分支：不达标回退一次，记录重试次数，超上限兜底退出。</li>
+    <li>给每个节点补一条观测记录（输入、输出、耗时），说明排错时怎么用。</li>
+  </ol>
+</section>
+
+<section>
+  <h2>面试题</h2>
+  <details class="recall">
+    <summary>1. 工作流和自主 Agent 的区别是什么？</summary>
+    <div class="body">工作流路径预定义、可控性强；Agent 自主决定流程。</div>
+  </details>
+  <details class="recall">
+    <summary>2. 典型内容生成 DAG 有哪些节点？</summary>
+    <div class="body">输入 → 检索 / 预处理 → 生成 → 校验 → 输出；节点间状态契约明确。</div>
+  </details>
+  <details class="recall">
+    <summary>3. 编排要关注哪些点？</summary>
+    <div class="body">状态契约、分支 / 重试、质量回退、可观测、节点失败处理。</div>
+  </details>
+</section>
+
+<section>
+  <h2>一手资源</h2>
+  <p class="src"><a href="https://langchain-ai.github.io/langgraph/concepts/">LangGraph 概念文档</a> — 图式工作流的节点、边、状态模型说明，可迁移到其他编排框架。</p>
+</section>
+
+<nav class="links">
+  <a href="../index.html">学科首页</a>
+  <a href="0024-llm-principles-finetuning.html">上一课：模型原理与微调</a>
+  <a href="../reference/术语表.html">术语表</a>
+</nav>
+
+<footer class="ask">有卡点可直接向老师追问。</footer>
+</div>
+</body>
+</html>

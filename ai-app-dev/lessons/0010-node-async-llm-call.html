@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta type="lesson" subject="AI 应用开发" seq="10" topic="Node.js 异步调用大模型 API"
+        objective="用原生 fetch 并发调 OpenAI 兼容接口，解析非流式响应、处理流式 SSE、做错误与超时兜底"
+        mission_link="在 Node 侧把模型能力接到后端" est_minutes="15" status="new" record=""
+        created="2026-12-20" cssclass="teach">
+  <title>0010 Node.js 异步调用大模型 API</title>
+  <link rel="stylesheet" href="../../assets/teach.css">
+  <link rel="stylesheet" href="../../assets/mindmap.css">
+  <script src="../../assets/mindmap-engine.js" defer></script>
+  <script src="../../assets/quiz.js" defer></script>
+</head>
+<body>
+<div class="wrap">
+<header class="lesson-head">
+  <h1>0010 · Node.js 异步调用大模型 API</h1>
+  <p class="lead">一句话结论：Node 18+ 自带全局 <code>fetch</code>，调模型就是一次 POST；非流式读 <code>choices[0].message.content</code>，流式读响应体 SSE 逐行解析 <code>delta.content</code>。</p>
+</header>
+
+<section>
+  <h2>先回忆</h2>
+  <details class="recall">
+    <summary>点开看答案</summary>
+    <div class="body">
+      调用需要 <code>base_url</code>、<code>api_key</code>、<code>model</code>、<code>messages</code>，鉴权头 <code>Authorization: Bearer &lt;key&gt;</code>。非流式回答在 <code>choices[0].message.content</code>；流式开 <code>stream: true</code>，增量在 <code>choices[0].delta.content</code>，结束标记 <code>data: [DONE]</code>。Node 侧用 <code>fetch</code> 的 <code>response.body</code> 做流式读取。
+    </div>
+  </details>
+</section>
+
+<section>
+  <h2>知识</h2>
+
+  <h3>环境与配置</h3>
+  <p>Node 18+ 内置 <code>fetch</code>，无需装依赖。配置走环境变量；项目用 ESM（<code>package.json</code> 里 <code>"type": "module"</code>）。</p>
+  <pre><code>export BASE_URL="https://api.openai.com/v1"
+export API_KEY="sk-..."
+export MODEL="gpt-4o-mini"</code></pre>
+
+  <h3>请求字段对照</h3>
+  <table>
+    <tr><th>部分</th><th>取值</th><th>说明</th></tr>
+    <tr><td>URL</td><td><code>{BASE_URL}/chat/completions</code></td><td>兼容接口路径一致</td></tr>
+    <tr><td>鉴权头</td><td><code>Authorization: Bearer {API_KEY}</code></td><td>Bearer 后空格</td></tr>
+    <tr><td>模型字段</td><td><code>model</code></td><td>服务端可用模型名</td></tr>
+    <tr><td>消息数组</td><td><code>messages</code></td><td>元素 <code>{role, content}</code></td></tr>
+  </table>
+
+  <h3>非流式调用</h3>
+  <pre><code>const BASE_URL = process.env.BASE_URL;
+
+async function chat(prompt) {
+  const resp = await fetch(`${BASE_URL}/chat/completions`, {
+    method: "POST",
+    headers: {
+      "Authorization": `Bearer ${process.env.API_KEY}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model: process.env.MODEL,
+      messages: [{ role: "user", content: prompt }],
+      temperature: 0.7,
+    }),
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}: ${await resp.text()}`);
+  const data = await resp.json();
+  return data.choices[0].message.content;
+}</code></pre>
+
+  <h3>并发调用</h3>
+  <pre><code>async function main() {
+  const prompts = ["解释向量", "解释切片", "解释嵌入"];
+  const out = await Promise.all(prompts.map((p) =&gt; chat(p)));
+}
+main().catch(console.error);</code></pre>
+  <ul>
+    <li><code>Promise.all</code> 等全部完成；单个失败整批 reject，需容错逐个 <code>try/catch</code>。</li>
+    <li>并发别开太大，注意限流（429）。</li>
+  </ul>
+
+  <h3>流式 SSE 解析</h3>
+  <pre><code>import { TextDecoder } from "node:util";
+
+const decoder = new TextDecoder();
+let buffer = "";
+for await (const chunk of resp.body) {
+  buffer += decoder.decode(chunk, { stream: true });
+  const lines = buffer.split("\n");
+  buffer = lines.pop() ?? "";
+  for (const line of lines) {
+    const t = line.trim();
+    if (!t.startsWith("data:")) continue;
+    const payload = t.slice(5).trim();
+    if (payload === "[DONE]") return;
+    const json = JSON.parse(payload);
+    const delta = json.choices[0]?.delta?.content;
+    if (delta) process.stdout.write(delta);
+  }
+}</code></pre>
+  <ul>
+    <li>分块到达要按换行拼接缓冲，半行留到下一块。</li>
+    <li><code>delta.content</code> 可能为 <code>undefined</code>，用可选链判空。</li>
+  </ul>
+
+  <h3>错误与超时兜底</h3>
+  <table>
+    <tr><th>异常 / 情况</th><th>处理</th></tr>
+    <tr><td><code>!resp.ok</code></td><td>读 <code>resp.text()</code> 看报错，抛带状态码的错</td></tr>
+    <tr><td>超时</td><td><code>AbortSignal.timeout(ms)</code> 触发 <code>AbortError</code>，可重试</td></tr>
+    <tr><td>网络错误</td><td><code>fetch</code> reject，记录后兜底返回</td></tr>
+    <tr><td>JSON 解析失败</td><td><code>try/catch</code> 包住 <code>JSON.parse</code>，跳过坏行</td></tr>
+    <tr><td>限流 429</td><td>读 <code>Retry-After</code>，退避后重试</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>技能练习</h2>
+
+  <div class="quiz">
+    <div class="q">Q1. Node 侧读取流式响应，正确的数据来源是？</div>
+    <label><input type="radio" name="q1" data-correct="0">resp.json() 一次性读完</label>
+    <label><input type="radio" name="q1" data-correct="1">遍历 resp.body 流，按行解析 SSE</label>
+    <label><input type="radio" name="q1" data-correct="0">resp.text() 取整段再正则分割</label>
+    <div class="feedback"></div>
+  </div>
+
+  <div class="quiz">
+    <div class="q">Q2. 关于 SSE 分块缓冲，正确说法是？</div>
+    <label><input type="radio" name="q2" data-correct="0">每个 chunk 一定是一条完整 SSE 行</label>
+    <label><input type="radio" name="q2" data-correct="1">半行要留到下一块，拼接后再按行解析</label>
+    <label><input type="radio" name="q2" data-correct="0">遇到不完整行直接丢弃</label>
+    <div class="feedback"></div>
+  </div>
+
+  <ol>
+    <li>配好环境变量，跑通一次非流式对话并打印回答。</li>
+    <li>用 <code>Promise.all</code> 并发跑 3 条提示，对比返回顺序与内容。</li>
+    <li>改成流式，逐段打印 <code>delta.content</code>，确认结尾收到 <code>[DONE]</code>。</li>
+    <li>故意填错 <code>API_KEY</code>，观察状态码与错误信息。</li>
+    <li>对比 0015 Python 版，列出两者在流式读取与并发写法上的差异。</li>
+  </ol>
+</section>
+
+<section>
+  <h2>面试题</h2>
+  <details class="recall">
+    <summary>1. 并发调多个模型接口用什么？和依次 await 有什么区别？</summary>
+    <div class="body">Promise.all 并发；依次 await 总耗时叠加，并发总耗时约等于最慢的一个。</div>
+  </details>
+  <details class="recall">
+    <summary>2. 流式 SSE 在 Node 侧怎么读？</summary>
+    <div class="body">用全局 fetch 拿 response.body 异步迭代逐块读，解析 delta 与 [DONE]，边收边转发。</div>
+  </details>
+  <details class="recall">
+    <summary>3. 调用模型怎么做超时与错误兜底？</summary>
+    <div class="body">AbortSignal.timeout 设超时；try/catch 捕获网络 / HTTP / 解析错误，对外返回统一错误结构，堆栈只打服务端日志。</div>
+  </details>
+</section>
+
+<section>
+  <h2>一手资源</h2>
+  <p class="src"><a href="https://nodejs.org/api/globals.html#fetch">Node.js 官方文档 · Fetch</a> — 全局 fetch、<code>Response.body</code> 与 AbortSignal 行为以官方为准。</p>
+</section>
+
+<nav class="links">
+  <a href="../index.html">学科首页</a>
+  <a href="0009-node-http-minimal-service.html">上一课：Node 最小 HTTP 服务</a>
+  <a href="0015-python-async-llm-call.html">下一课：Python 异步调模型</a>
+  <a href="../reference/术语表.html">术语表</a>
+</nav>
+
+<footer class="ask">有卡点可直接向老师追问。</footer>
+</div>
+</body>
+</html>

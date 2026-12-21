@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta type="lesson" subject="AI 应用开发" seq="24" topic="大模型原理与微调入门"
+        objective="区分预训练 / SFT / RAG / 工具调用，能按需求判断该用哪种优化手段、何时才值得微调"
+        mission_link="具备模型选型与优化判断能力" est_minutes="15" status="new" record=""
+        created="2026-12-20" cssclass="teach">
+  <title>0024 大模型原理与微调入门</title>
+  <link rel="stylesheet" href="../../assets/teach.css">
+  <link rel="stylesheet" href="../../assets/mindmap.css">
+  <script src="../../assets/mindmap-engine.js" defer></script>
+  <script src="../../assets/quiz.js" defer></script>
+</head>
+<body>
+<div class="wrap">
+<header class="lesson-head">
+  <h1>0024 · 大模型原理与微调入门</h1>
+  <p class="lead">一句话结论：先用好现有模型（Prompt + RAG + 工具）；只有领域风格、固定输出格式、特定话术反复出现且 Prompt/RAG 都解决不了，才考虑微调。</p>
+</header>
+
+<section>
+  <h2>先回忆</h2>
+  <details class="recall">
+    <summary>点开看答案</summary>
+    <div class="body">
+      预训练：海量文本学语言规律；SFT（监督微调）：用问答样本对齐模型行为；RAG：不改模型，靠外部资料补知识；微调改模型权重，RAG 改上下文。工具调用则是让模型调用外部能力。
+    </div>
+  </details>
+</section>
+
+<section>
+  <h2>知识</h2>
+
+  <h3>模型是怎么来的</h3>
+  <table>
+    <tr><th>阶段</th><th>做什么</th><th>产物</th></tr>
+    <tr><td>预训练</td><td>海量文本学习语言与知识规律</td><td>基座模型，会说话但不一定听话</td></tr>
+    <tr><td>SFT 监督微调</td><td>成对问答样本对齐行为与风格</td><td>按指定方式回答的模型</td></tr>
+    <tr><td>偏好优化</td><td>按人类偏好调优回答质量</td><td>更符合预期的输出</td></tr>
+  </table>
+
+  <h3>四种优化手段对比</h3>
+  <table>
+    <tr><th>手段</th><th>改什么</th><th>成本</th><th>适用</th><th>不适用</th></tr>
+    <tr><td>Prompt</td><td>输入</td><td>最低</td><td>格式、角色、临时约束</td><td>稳定风格难靠提示固定</td></tr>
+    <tr><td>RAG</td><td>上下文</td><td>中</td><td>私有知识、可更新事实</td><td>要改表达风格</td></tr>
+    <tr><td>工具调用</td><td>外部能力</td><td>中</td><td>实时数据、执行动作</td><td>纯知识问答</td></tr>
+    <tr><td>微调（SFT/LoRA）</td><td>权重</td><td>高</td><td>稳定风格、固定格式、领域话术</td><td>频繁更新的知识</td></tr>
+  </table>
+
+  <h3>微调改的是什么</h3>
+  <ul>
+    <li><strong>全量微调</strong>：更新全部参数，成本高、需大量资源。</li>
+    <li><strong>LoRA</strong>：冻结原权重，只训少量低秩旁路参数，成本低、可插拔。</li>
+    <li><strong>QLoRA</strong>：在 LoRA 基础上再量化显存，适合资源有限场景。</li>
+  </ul>
+  <p>微调样本是「输入 → 期望输出」成对数据；评估要留独立测试集盯质量，不能只看训练表现。</p>
+
+  <h3>什么时候不该微调</h3>
+  <table>
+    <tr><th>情况</th><th>原因</th><th>替代方案</th></tr>
+    <tr><td>知识频繁更新</td><td>改权重跟不上更新</td><td>RAG</td></tr>
+    <tr><td>偶尔答不好</td><td>问题可能在 Prompt / 检索</td><td>调 Prompt、补样本、优化 RAG</td></tr>
+    <tr><td>缺高质量标注样本</td><td>样本不足会掉点、学偏</td><td>先攒样本</td></tr>
+    <tr><td>只是要固定格式</td><td>提示 + JSON 模式即可</td><td>结构化输出（见 0016）</td></tr>
+  </table>
+
+  <h3>是否微调决策清单</h3>
+  <ol>
+    <li>失败类型是「知识缺」还是「风格/格式不符」？前者 RAG，后者才考虑微调。</li>
+    <li>知识更新频率高不高？高 → 不微调。</li>
+    <li>有没有足够多、质量高的成对样本？没有 → 不微调。</li>
+    <li>Prompt 和 RAG 试过了吗？没试 → 先试。</li>
+    <li>收益是否覆盖微调与维护成本？风格一致性强、长期复用才值得。</li>
+  </ol>
+</section>
+
+<section>
+  <h2>技能练习</h2>
+
+  <div class="quiz">
+    <div class="q">Q1. 某需求是「知识会频繁更新，需要答最新事实」，优先选？</div>
+    <label><input type="radio" name="q1" data-correct="0">微调固化知识进权重</label>
+    <label><input type="radio" name="q1" data-correct="1">RAG 检索最新资料作为上下文</label>
+    <label><input type="radio" name="q1" data-correct="0">加大模型温度让它自由发挥</label>
+    <div class="feedback"></div>
+  </div>
+
+  <div class="quiz">
+    <div class="q">Q2. LoRA / QLoRA 相比全量微调，主要特点是？</div>
+    <label><input type="radio" name="q2" data-correct="0">更新模型全部参数，效果最好</label>
+    <label><input type="radio" name="q2" data-correct="1">冻结基座，只训少量适配器，省显存</label>
+    <label><input type="radio" name="q2" data-correct="0">不需要任何训练样本</label>
+    <div class="feedback"></div>
+  </div>
+
+  <ol>
+    <li>列手头应用的 3 类需求，分别判断该用 Prompt / RAG / 工具 / 微调中的哪一个，写明理由。</li>
+    <li>读 TRL SFT 教程，弄清一条训练样本的输入输出格式。</li>
+    <li>写一份「是否微调」决策清单，覆盖数据量、更新频率、失败类型、替代方案优先级。</li>
+    <li>挑一个「不该微调」的场景，给出对应非微调方案。</li>
+  </ol>
+</section>
+
+<section>
+  <h2>面试题</h2>
+  <details class="recall">
+    <summary>1. 模型从预训练到可用经历哪几个阶段？</summary>
+    <div class="body">预训练 → 监督微调(SFT) → 对齐 / 偏好优化；产物分别是基座、指令遵循模型、对齐模型。</div>
+  </details>
+  <details class="recall">
+    <summary>2. 四种优化手段怎么选？</summary>
+    <div class="body">Prompt 调不动 → RAG 补知识 → 工具 / 流程补能力 → 都不行再考虑微调；微调改权重、成本最高。</div>
+  </details>
+  <details class="recall">
+    <summary>3. 什么时候不该微调？</summary>
+    <div class="body">知识时效性问题用 RAG；格式问题用 Prompt / 约束；样本不足或任务不稳定时不微调。</div>
+  </details>
+</section>
+
+<section>
+  <h2>一手资源</h2>
+  <p class="src"><a href="https://huggingface.co/docs/trl/sft_trainer">Hugging Face TRL · SFTTrainer</a> — 微调样本格式与流程的权威实践。</p>
+</section>
+
+<nav class="links">
+  <a href="../index.html">学科首页</a>
+  <a href="0023-linux-git-docker-deploy.html">上一课：部署规范</a>
+  <a href="0025-workflow-orchestration.html">下一课：工作流编排</a>
+  <a href="../reference/术语表.html">术语表</a>
+</nav>
+
+<footer class="ask">有卡点可直接向老师追问。</footer>
+</div>
+</body>
+</html>

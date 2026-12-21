@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta type="lesson" subject="AI 应用开发" seq="4" topic="事件循环、单线程模型与异步并发：阻塞、宏任务/微任务、线程池"
+        objective="理解 Node 单线程 + 事件循环为何能高并发，掌握事件循环阶段、微任务优先执行、同步阻塞陷阱与 libuv 线程池边界"
+        mission_link="避免把后端写阻塞、理解异步 API 的执行时机" est_minutes="25" status="new" record=""
+        created="2026-12-20" cssclass="teach">
+  <title>0004 事件循环与异步</title>
+  <link rel="stylesheet" href="../../assets/teach.css">
+  <link rel="stylesheet" href="../../assets/mindmap.css">
+  <script src="../../assets/mindmap-engine.js" defer></script>
+  <script src="../../assets/quiz.js" defer></script>
+</head>
+<body>
+<div class="wrap">
+<header class="lesson-head">
+  <h1>0004 · 事件循环与异步</h1>
+  <p class="lead">一句话结论：Node 用单线程跑 JS 代码，靠事件循环把等待 I/O 的时间让出来去处理别的请求；主线程一旦做长耗时同步计算，整个服务都会卡住。</p>
+</header>
+
+<section>
+  <h2>先回忆</h2>
+  <details class="recall">
+    <summary>点开看答案</summary>
+    <div class="body">
+      Node 的 JS 执行在主线程；网络、文件等 I/O 交给底层（libuv 线程池 / 操作系统），完成后把回调放进队列。事件循环不断从队列取任务执行。Promise 回调属于微任务，优先级高于 setTimeout 等宏任务。
+    </div>
+  </details>
+</section>
+
+<section>
+  <h2>知识</h2>
+
+  <h3>为什么单线程还能高并发</h3>
+  <p>后端请求大多时间在等待：等数据库返回、等模型接口响应、等文件读写。Node 不把线程挂在等待上，而是发起异步操作后继续处理下一个请求；操作完成再回来通知。于是少量线程就能支撑大量并发连接。</p>
+  <table>
+    <tr><th>模型</th><th>做法</th><th>代价 / 局限</th></tr>
+    <tr><td>阻塞 + 线程（传统）</td><td>每个等待占一个线程</td><td>线程多了内存与切换成本高</td></tr>
+    <tr><td>单线程 + 事件循环（Node）</td><td>异步 I/O，回调通知</td><td>主线程不能被长同步任务占住</td></tr>
+  </table>
+
+  <h3>事件循环阶段</h3>
+  <table>
+    <tr><th>阶段</th><th>处理内容</th></tr>
+    <tr><td><code>timers</code></td><td>到期的 <code>setTimeout</code> / <code>setInterval</code> 回调</td></tr>
+    <tr><td><code>pending callbacks</code></td><td>上一阶段延后的系统回调</td></tr>
+    <tr><td><code>idle / prepare</code></td><td>内部使用</td></tr>
+    <tr><td><code>poll</code></td><td>新的 I/O 事件；有回调就执行，无则按规则等待</td></tr>
+    <tr><td><code>check</code></td><td><code>setImmediate</code> 回调</td></tr>
+    <tr><td><code>close callbacks</code></td><td>关闭事件（如 <code>socket.on('close')</code>）</td></tr>
+  </table>
+  <p>每个阶段之间，会先清空该阶段产生的微任务队列。</p>
+
+  <h3>宏任务与微任务</h3>
+  <table>
+    <tr><th>类别</th><th>典型来源</th><th>执行时机</th></tr>
+    <tr><td>微任务（microtask）</td><td><code>Promise.then/catch/finally</code>、<code>queueMicrotask</code>、<code>process.nextTick</code></td><td>当前同步代码结束后、下一个宏任务之前，全部清空</td></tr>
+    <tr><td>宏任务（macrotask）</td><td><code>setTimeout</code>、<code>setInterval</code>、I/O 回调、<code>setImmediate</code>、事件回调</td><td>按事件循环阶段逐个执行</td></tr>
+  </table>
+  <pre><code>console.log("sync start");
+
+Promise.resolve().then(() =&gt; console.log("microtask"));
+setTimeout(() =&gt; console.log("macrotask"), 0);
+
+console.log("sync end");
+// 输出顺序：sync start → sync end → microtask → macrotask</code></pre>
+  <div class="warn">别依赖 <code>setTimeout(cb, 0)</code> 去保证顺序；它会被排到宏任务，微任务先跑完。</div>
+
+  <h3>阻塞主线程的陷阱</h3>
+  <pre><code>// ❌ 长循环同步占住主线程，期间其他请求全部排队等待
+function heavySync() {
+  let sum = 0;
+  for (let i = 0; i &lt; 1e8; i++) sum += i;
+  return sum;
+}
+
+// ✅ 异步等待，把时间让给其他请求
+async function fetchModel() {
+  const r = await fetch(url, { signal: AbortSignal.timeout(5000) });
+  return r.json();
+}</code></pre>
+  <ul>
+    <li>同步大循环、大 JSON 深拷贝、正则回溯、加密重计算都会阻塞主线程。</li>
+    <li>CPU 重活应拆到工作线程（<code>node:worker_threads</code>）、独立进程或外部服务，而不是在请求路径上同步跑。</li>
+  </ul>
+
+  <h3>libuv 线程池：哪些异步操作在别的线程</h3>
+  <ul>
+    <li>文件系统、部分加密（<code>crypto</code>）、DNS 解析等会走 libuv 线程池（默认 4 个线程）。</li>
+    <li>网络 I/O 主要由事件循环直接处理，不占线程池。</li>
+    <li>线程池满时，相关异步操作也会排队——性能排查时要分清是主线程阻塞还是线程池打满。</li>
+  </ul>
+
+  <h3>定时器与调度对照</h3>
+  <table>
+    <tr><th>API</th><th>用途</th></tr>
+    <tr><td><code>setTimeout(fn, ms)</code></td><td>延迟一次执行；最低延迟受循环阶段影响</td></tr>
+    <tr><td><code>setInterval(fn, ms)</code></td><td>周期执行；回调可能叠加，需自行防重入</td></tr>
+    <tr><td><code>setImmediate(fn)</code></td><td>在 poll 阶段结束后尽快执行一次</td></tr>
+    <tr><td><code>process.nextTick(fn)</code></td><td>微任务，优先级比 Promise 回调还高</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>技能练习</h2>
+
+  <div class="quiz">
+    <div class="q">Q1. 一个请求路径上跑了 2 秒的同步大循环，最直接的后果是？</div>
+    <label><input type="radio" name="q1" data-correct="1">主线程被占住，期间其他请求排队等待</label>
+    <label><input type="radio" name="q1" data-correct="0">自动新开一个线程并行处理，互不影响</label>
+    <label><input type="radio" name="q1" data-correct="0">任务被异步化，不影响事件循环</label>
+    <div class="feedback"></div>
+  </div>
+
+  <div class="quiz">
+    <div class="q">Q2. Promise.then 回调与 setTimeout(cb,0) 谁先执行？</div>
+    <label><input type="radio" name="q2" data-correct="1">Promise 微任务先，setTimeout 宏任务后</label>
+    <label><input type="radio" name="q2" data-correct="0">setTimeout 先，因为延迟为 0</label>
+    <label><input type="radio" name="q2" data-correct="0">两者随机，不可预测</label>
+    <div class="feedback"></div>
+  </div>
+
+  <div class="quiz">
+    <div class="q">Q3. 默认情况下，文件读写、部分加密这类操作通过什么完成异步？</div>
+    <label><input type="radio" name="q3" data-correct="1">libuv 线程池</label>
+    <label><input type="radio" name="q3" data-correct="0">主线程同步执行</label>
+    <label><input type="radio" name="q3" data-correct="0">浏览器渲染进程</label>
+    <div class="feedback"></div>
+  </div>
+
+  <ol>
+    <li>写一段含 <code>console.log</code>、<code>Promise.resolve().then</code>、<code>setTimeout</code> 的代码，先预测顺序再运行对照。</li>
+    <li>写一个同步大循环函数，在另一个并发请求观察其阻塞表现（本地压测用小样本）。</li>
+    <li>把一段 CPU 计算改成异步函数，用 <code>await</code> 调用，体会不阻塞写法。</li>
+  </ol>
+</section>
+
+<section>
+  <h2>面试题</h2>
+  <details class="recall">
+    <summary>1. 为什么单线程的 Node 能支撑高并发？</summary>
+    <div class="body">请求大多在等 I/O：发起异步操作后继续处理下一个请求，完成再回调，不把线程挂在等待上。</div>
+  </details>
+  <details class="recall">
+    <summary>2. 什么操作会阻塞事件循环？怎么规避？</summary>
+    <div class="body">长同步循环、大同步深拷贝、重计算、同步阻塞调用都会阻塞；CPU 重活放工作线程 / 进程 / 外部服务，I/O 用异步 API。</div>
+  </details>
+  <details class="recall">
+    <summary>3. 文件读写、部分加密走哪里？网络 I/O 走哪里？</summary>
+    <div class="body">前者走 libuv 线程池（默认 4 个线程）；网络 I/O 主要由事件循环直接处理。</div>
+  </details>
+</section>
+
+<section>
+  <h2>一手资源</h2>
+  <p class="src"><a href="https://nodejs.org/en/learn/asynchronous-work/event-loop-timers-and-nexttick">Node.js 官方 · Event Loop, Timers, and nextTick</a> — 阶段、宏微任务与调度顺序以官方解释为准。</p>
+  <p class="src"><a href="https://nodejs.org/en/learn/asynchronous-work/dont-block-the-event-loop">Node.js 官方 · Don't Block the Event Loop</a> — 阻塞类型与工作线程边界。</p>
+</section>
+
+<nav class="links">
+  <a href="../index.html">学科首页</a>
+  <a href="0003-module-system.html">上一课：模块系统</a>
+  <a href="0005-core-builtin-modules.html">下一课：内置核心模块</a>
+  <a href="../reference/术语表.html">术语表</a>
+</nav>
+
+<footer class="ask">有卡点可直接向老师追问。</footer>
+</div>
+</body>
+</html>

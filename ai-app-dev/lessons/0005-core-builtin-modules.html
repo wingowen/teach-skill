@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta type="lesson" subject="AI 应用开发" seq="5" topic="Node 内置核心模块：fs、path、os、url、events、process、crypto、util"
+        objective="掌握后端常用内置模块的职责与典型 API，分清同步/异步/Promise 三套 fs 写法，会用 events 做事件驱动、process 读环境变量与退出"
+        mission_link="不装第三方包也能完成文件、路径、环境、事件等基础后端任务" est_minutes="30" status="new" record=""
+        created="2026-12-20" cssclass="teach">
+  <title>0005 内置核心模块</title>
+  <link rel="stylesheet" href="../../assets/teach.css">
+  <link rel="stylesheet" href="../../assets/mindmap.css">
+  <script src="../../assets/mindmap-engine.js" defer></script>
+  <script src="../../assets/quiz.js" defer></script>
+</head>
+<body>
+<div class="wrap">
+<header class="lesson-head">
+  <h1>0005 · 内置核心模块</h1>
+  <p class="lead">一句话结论：Node 自带一套覆盖文件、路径、系统信息、URL、事件、进程、加密的核心模块；写后端先把这几套常用 API 用熟，第三方包只在标准能力不足时再引入。</p>
+</header>
+
+<section>
+  <h2>先回忆</h2>
+  <details class="recall">
+    <summary>点开看答案</summary>
+    <div class="body">
+      核心模块用 <code>node:</code> 前缀导入，无需安装。多数模块同时提供同步与异步（Promise）两套 API；请求路径上优先用异步 Promise 版，避免阻塞事件循环。
+    </div>
+  </details>
+</section>
+
+<section>
+  <h2>知识</h2>
+
+  <h3>常用模块一览</h3>
+  <table>
+    <tr><th>模块</th><th>职责</th><th>典型用途</th></tr>
+    <tr><td><code>node:fs</code></td><td>文件系统读写</td><td>读配置、写日志、落盘缓存</td></tr>
+    <tr><td><code>node:path</code></td><td>路径拼接与解析</td><td>跨平台处理目录/文件名</td></tr>
+    <tr><td><code>node:os</code></td><td>操作系统信息</td><td>CPU 核数、临时目录、换行符</td></tr>
+    <tr><td><code>node:url</code></td><td>URL 解析与构造</td><td>拆 query、构造地址、<code>fileURLToPath</code></td></tr>
+    <tr><td><code>node:events</code></td><td>事件发射器</td><td>事件驱动解耦生产者与消费者</td></tr>
+    <tr><td><code>node:process</code></td><td>当前进程</td><td>环境变量、参数、退出信号、当前工作目录</td></tr>
+    <tr><td><code>node:crypto</code></td><td>加密与哈希</td><td>哈希、随机串、HMAC、签名校验</td></tr>
+    <tr><td><code>node:util</code></td><td>工具函数</td><td><code>promisify</code>、类型判断、格式化</td></tr>
+  </table>
+
+  <h3>fs：三套 API 对照</h3>
+  <pre><code>import { readFile, readFileSync } from "node:fs/promises"; // Promise 版（推荐）
+import { readFileSync as syncRead } from "node:fs";
+
+// 1) Promise 版：异步，await 调用，请求路径优先用
+const text = await readFile("./config.json", "utf8");
+
+// 2) 同步版：阻塞事件循环，仅用于启动期一次性读配置
+const cfg = JSON.parse(syncRead("./config.json", "utf8"));
+
+// 3) 回调版（旧代码常见）
+readFile("./a.txt", "utf8", (err, data) =&gt; { if (err) throw err; });</code></pre>
+  <table>
+    <tr><th>写法</th><th>包路径</th><th>适用时机</th></tr>
+    <tr><td>Promise</td><td><code>node:fs/promises</code></td><td>运行期请求处理，异步不阻塞</td></tr>
+    <tr><td>同步</td><td><code>node:fs</code></td><td>启动脚本、CLI 工具，一次性读取</td></tr>
+    <tr><td>回调</td><td><code>node:fs</code></td><td>维护旧代码，新代码不写</td></tr>
+  </table>
+  <p>写文件：<code>writeFile(path, data, encoding)</code>；目录：<code>readdir</code>、<code>mkdir({ recursive: true })</code>；判断存在：用 <code>access</code> 或 <code>stat</code>，不要用已弃用的 <code>exists</code> 回调。</p>
+
+  <h3>path：跨平台路径处理</h3>
+  <pre><code>import { join, basename, extname, resolve } from "node:path";
+
+join("data", "logs", "app.log");      // 按当前系统拼接分隔符
+basename("/var/log/app.log");         // "app.log"
+extname("app.log");                   // ".log"
+resolve("src", "index.js");           // 解析为绝对路径</code></pre>
+  <div class="warn">不要手写 <code>"/" + dir + "/" + name</code>；Windows 与 POSIX 分隔符不同，一律走 <code>path</code> 模块。</div>
+
+  <h3>process：环境变量与进程</h3>
+  <pre><code>import process from "node:process";
+
+const port = Number(process.env.PORT ?? 3000);   // 读环境变量，带兜底
+const args = process.argv.slice(2);              // 命令行参数
+const cwd = process.cwd();                       // 当前工作目录
+
+process.on("SIGTERM", () =&gt; { /* 优雅退出：关闭连接后 process.exit(0) */ });
+process.exitCode = 0;</code></pre>
+  <ul>
+    <li>敏感配置（密钥、地址）从环境变量读，不写死进代码。</li>
+    <li><code>process.env</code> 值都是字符串，数字/布尔需手动转换。</li>
+  </ul>
+
+  <h3>events：事件发射器</h3>
+  <pre><code>import { EventEmitter } from "node:events";
+
+const bus = new EventEmitter();
+
+bus.on("turn", (msg) =&gt; console.log("收到：", msg));  // 订阅
+bus.emit("turn", { role: "user", text: "hi" });       // 发布
+
+bus.once("ready", () =&gt; console.log("只触发一次"));    // 一次性订阅
+bus.off("turn", handler);                              // 取消订阅</code></pre>
+  <p>用途：把「产生消息」和「处理消息」解耦；后端服务、流式输出常基于事件驱动。注意监听泄漏：长时间运行要及时 <code>off</code> 移除无用监听器。</p>
+
+  <h3>url：解析查询参数</h3>
+  <pre><code>const u = new URL("http://localhost:3000/search?q=node&page=2");
+u.searchParams.get("q");        // "node"
+u.searchParams.getAll("tag");   // 多值
+u.pathname;                     // "/search"</code></pre>
+
+  <h3>crypto：哈希与随机值</h3>
+  <pre><code>import { createHash, randomUUID, randomInt, timingSafeEqual } from "node:crypto";
+
+createHash("sha256").update("hello").digest("hex");  // 哈希摘要
+const id = randomUUID();                              // 标准 UUID v4
+const otp = randomInt(100000, 999999);                // 随机数字</code></pre>
+  <p>口令比对、签名校验等场景用 <code>timingSafeEqual</code> 做常量时间比较，避免时序泄露；不要用 <code>Math.random()</code> 生成安全凭证。</p>
+
+  <h3>os：系统信息</h3>
+  <pre><code>import os from "node:os";
+os.cpus().length;      // CPU 逻辑核数（决定工作线程数参考）
+os.tmpdir();           // 临时目录
+os.platform();         // 操作系统平台
+os.EOL;                // 系统换行符</code></pre>
+</section>
+
+<section>
+  <h2>技能练习</h2>
+
+  <div class="quiz">
+    <div class="q">Q1. 在处理实时请求的代码里读文件，优先用哪种 fs 写法？</div>
+    <label><input type="radio" name="q1" data-correct="1">node:fs/promises 的异步读，await 调用</label>
+    <label><input type="radio" name="q1" data-correct="0">node:fs 的 readFileSync 同步读</label>
+    <label><input type="radio" name="q1" data-correct="0">手写同步循环逐字节读</label>
+    <div class="feedback"></div>
+  </div>
+
+  <div class="quiz">
+    <div class="q">Q2. 读取服务端口配置，正确的环境变量写法是？</div>
+    <label><input type="radio" name="q2" data-correct="1">Number(process.env.PORT ?? 3000)</label>
+    <label><input type="radio" name="q2" data-correct="0">process.env.PORT（直接当数字用）</label>
+    <label><input type="radio" name="q2" data-correct="0">process.argv.PORT</label>
+    <div class="feedback"></div>
+  </div>
+
+  <div class="quiz">
+    <div class="q">Q3. 要在模块内发布一个可被多处订阅的消息，应使用？</div>
+    <label><input type="radio" name="q3" data-correct="1">EventEmitter 的 on / emit</label>
+    <label><input type="radio" name="q3" data-correct="0">直接调用每个订阅函数</label>
+    <label><input type="radio" name="q3" data-correct="0">setInterval 轮询</label>
+    <div class="feedback"></div>
+  </div>
+
+  <ol>
+    <li>用 <code>node:fs/promises</code> 读一个 JSON 配置并解析，缺字段时给默认值。</li>
+    <li>用 <code>path.join</code> 拼出日志文件路径，打印其 <code>basename</code> 与 <code>extname</code>。</li>
+    <li>建一个 <code>EventEmitter</code>，订阅 <code>message</code> 事件并在别处 <code>emit</code> 一条消息。</li>
+    <li>用 <code>crypto.randomUUID()</code> 生成一条记录 ID，用 <code>createHash("sha256")</code> 算摘要。</li>
+  </ol>
+</section>
+
+<section>
+  <h2>面试题</h2>
+  <details class="recall">
+    <summary>1. fs 有哪三套 API？请求路径上优先用哪套？</summary>
+    <div class="body">Promise 版（node:fs/promises）、同步版（node:fs）、回调版；运行期优先 Promise 异步版，避免阻塞事件循环。</div>
+  </details>
+  <details class="recall">
+    <summary>2. 从环境变量取到的端口是什么类型？怎么处理？</summary>
+    <div class="body">都是字符串，数字 / 布尔需手动转换（如 Number()）；敏感配置从环境变量读，不写死进代码。</div>
+  </details>
+  <details class="recall">
+    <summary>3. EventEmitter 解决什么问题？监听泄漏怎么处理？</summary>
+    <div class="body">发布 / 订阅解耦生产者与消费者；长时间运行要及时 off 移除无用监听器。</div>
+  </details>
+</section>
+
+<section>
+  <h2>一手资源</h2>
+  <p class="src"><a href="https://nodejs.org/api/fs.html">Node.js 官方文档 · File system</a> — fs 三套 API 与选项细节以官方为准。</p>
+  <p class="src"><a href="https://nodejs.org/api/events.html">Node.js 官方文档 · Events</a> — EventEmitter 方法、监听器上限与错误事件约定。</p>
+  <p class="src"><a href="https://nodejs.org/api/process.html">Node.js 官方文档 · Process</a> — 环境变量、信号与进程退出。</p>
+</section>
+
+<nav class="links">
+  <a href="../index.html">学科首页</a>
+  <a href="0004-event-loop-async.html">上一课：事件循环与异步</a>
+  <a href="0006-streams-buffer.html">下一课：流与 Buffer</a>
+  <a href="../reference/术语表.html">术语表</a>
+</nav>
+
+<footer class="ask">有卡点可直接向老师追问。</footer>
+</div>
+</body>
+</html>

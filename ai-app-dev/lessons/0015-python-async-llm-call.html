@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta type="lesson" subject="AI 应用开发" seq="15" topic="Python 异步调用大模型 API"
+        objective="用 httpx 并发调 OpenAI 兼容接口，解析非流式响应、处理流式 SSE、做错误与超时兜底"
+        mission_link="把模型能力接到自己的后端" est_minutes="15" status="new" record=""
+        created="2026-12-20" cssclass="teach">
+  <title>0015 Python 异步调用大模型 API</title>
+  <link rel="stylesheet" href="../../assets/teach.css">
+  <link rel="stylesheet" href="../../assets/mindmap.css">
+  <script src="../../assets/mindmap-engine.js" defer></script>
+  <script src="../../assets/quiz.js" defer></script>
+</head>
+<body>
+<div class="wrap">
+<header class="lesson-head">
+  <h1>0015 · Python 异步调用大模型 API</h1>
+  <p class="lead">一句话结论：大模型接口就是一个 HTTP POST；用 <code>httpx.AsyncClient</code> 发请求，非流式读 <code>choices[0].message.content</code>，流式用 SSE 逐行解析 <code>delta.content</code>。</p>
+</header>
+
+<section>
+  <h2>先回忆</h2>
+  <details class="recall">
+    <summary>点开看答案</summary>
+    <div class="body">
+      调用需要 <code>base_url</code>、<code>api_key</code>、<code>model</code>、<code>messages</code>，鉴权头 <code>Authorization: Bearer &lt;key&gt;</code>。非流式回答在 <code>choices[0].message.content</code>；流式开 <code>stream=True</code>，每段增量在 <code>choices[0].delta.content</code>，结束标记 <code>data: [DONE]</code>。
+    </div>
+  </details>
+</section>
+
+<section>
+  <h2>知识</h2>
+
+  <h3>环境与配置</h3>
+  <p>按偏好用 <code>uv</code> 建隔离环境：<code>uv venv &amp;&amp; uv pip install httpx</code>。配置走环境变量，密钥不进代码：</p>
+  <pre><code>export BASE_URL="https://api.openai.com/v1"
+export API_KEY="sk-..."
+export MODEL="gpt-4o-mini"</code></pre>
+
+  <h3>请求字段对照</h3>
+  <table>
+    <tr><th>部分</th><th>取值</th><th>说明</th></tr>
+    <tr><td>URL</td><td><code>{BASE_URL}/chat/completions</code></td><td>兼容接口路径一致</td></tr>
+    <tr><td>鉴权头</td><td><code>Authorization: Bearer {API_KEY}</code></td><td>固定格式，Bearer 后空格</td></tr>
+    <tr><td>模型字段</td><td><code>model</code></td><td>服务端可用模型名</td></tr>
+    <tr><td>消息数组</td><td><code>messages</code></td><td>元素 <code>{role, content}</code></td></tr>
+  </table>
+
+  <h3>非流式调用</h3>
+  <pre><code>import os, asyncio, json, httpx
+
+async def chat(client: httpx.AsyncClient, prompt: str) -&gt; str:
+    resp = await client.post(
+        f"{os.environ['BASE_URL']}/chat/completions",
+        headers={"Authorization": f"Bearer {os.environ['API_KEY']}"},
+        json={"model": os.environ["MODEL"],
+              "messages": [{"role": "user", "content": prompt}],
+              "temperature": 0.7},
+        timeout=30,
+    )
+    resp.raise_for_status()
+    data = resp.json()
+    return data["choices"][0]["message"]["content"]</code></pre>
+  <p>解析路径：<code>data → choices[0].message.content</code>。</p>
+
+  <h3>并发调用</h3>
+  <p><code>asyncio.gather</code> 并发跑多个协程，共享一个 <code>AsyncClient</code>（连接池复用）：</p>
+  <pre><code>async def main():
+    async with httpx.AsyncClient() as client:
+        out = await asyncio.gather(*[chat(client, f"解释 {w}") for w in ["向量","切片","嵌入"]])
+
+asyncio.run(main())</code></pre>
+  <ul>
+    <li><code>gather</code> 等全部完成；单个失败整批抛错，需容错用 <code>return_exceptions=True</code>。</li>
+    <li>并发别开太大，注意服务端限流（429）。</li>
+  </ul>
+
+  <h3>流式 SSE 解析</h3>
+  <pre><code>async for line in resp.aiter_lines():
+    if not line.startswith("data:"): continue
+    payload = line[5:].strip()
+    if payload == "[DONE]": break
+    chunk = json.loads(payload)
+    delta = chunk["choices"][0].get("delta", {}).get("content")
+    if delta: print(delta, end="", flush=True)</code></pre>
+  <ul>
+    <li>跳过空行和心跳行；<code>delta.content</code> 可能为 <code>None</code>，要判空。</li>
+    <li>收到 <code>[DONE]</code> 结束流。</li>
+  </ul>
+
+  <h3>错误与超时兜底</h3>
+  <table>
+    <tr><th>异常 / 情况</th><th>处理</th></tr>
+    <tr><td><code>HTTPStatusError</code></td><td><code>raise_for_status</code> 触发，读 <code>resp.text</code> 看报错</td></tr>
+    <tr><td><code>TimeoutException</code></td><td>超时，可重试或提示稍后再试</td></tr>
+    <tr><td>网络断开</td><td><code>RequestError</code> 子类，记录后兜底返回</td></tr>
+    <tr><td>JSON 解析失败</td><td><code>try/except</code> 包住 <code>json.loads</code>，跳过坏行</td></tr>
+    <tr><td>限流 429</td><td>读 <code>Retry-After</code>，退避后重试</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>技能练习</h2>
+
+  <div class="quiz">
+    <div class="q">Q1. 流式响应里，模型每段增量文本放在哪个字段？</div>
+    <label><input type="radio" name="q1" data-correct="0">choices[0].message.content</label>
+    <label><input type="radio" name="q1" data-correct="1">choices[0].delta.content</label>
+    <label><input type="radio" name="q1" data-correct="0">choices[0].text</label>
+    <div class="feedback"></div>
+  </div>
+
+  <div class="quiz">
+    <div class="q">Q2. 想并发跑 5 个请求且复用连接池，正确做法是？</div>
+    <label><input type="radio" name="q2" data-correct="1">共享一个 AsyncClient，用 asyncio.gather</label>
+    <label><input type="radio" name="q2" data-correct="0">每个请求新建一个 Client 串行调用</label>
+    <label><input type="radio" name="q2" data-correct="0">用同步 requests 包在线程里即可</label>
+    <div class="feedback"></div>
+  </div>
+
+  <ol>
+    <li>配好环境变量，跑通一次非流式对话并打印回答。</li>
+    <li>用 <code>gather</code> 并发跑 3 条不同提示，对比返回顺序与内容。</li>
+    <li>改成流式，逐段打印 <code>delta.content</code>，确认结尾收到 <code>[DONE]</code>。</li>
+    <li>故意填错 <code>API_KEY</code>，观察状态码与错误信息。</li>
+  </ol>
+</section>
+
+<section>
+  <h2>面试题</h2>
+  <details class="recall">
+    <summary>1. Python 侧并发调模型用什么客户端与原语？</summary>
+    <div class="body">httpx.AsyncClient + asyncio.gather 并发。</div>
+  </details>
+  <details class="recall">
+    <summary>2. 流式响应用什么方式逐块读？</summary>
+    <div class="body">异步迭代 response.aiter_bytes / aiter_text，解析 SSE delta。</div>
+  </details>
+  <details class="recall">
+    <summary>3. 异步环境里为什么不能用同步 requests？</summary>
+    <div class="body">同步阻塞调用会卡住事件循环；应换异步客户端，或用 to_thread 包装。</div>
+  </details>
+</section>
+
+<section>
+  <h2>一手资源</h2>
+  <p class="src"><a href="https://platform.openai.com/docs/api-reference/chat">OpenAI API · Chat Completions</a> — 请求/响应字段、流式 <code>delta</code> 与 <code>[DONE]</code> 格式是兼容接口事实标准。</p>
+</section>
+
+<nav class="links">
+  <a href="../index.html">学科首页</a>
+  <a href="0014-python-uv-engineering.html">上一课：uv 工程化</a>
+  <a href="0016-prompt-engineering.html">下一课：提示工程</a>
+  <a href="../reference/术语表.html">术语表</a>
+</nav>
+
+<footer class="ask">有卡点可直接向老师追问。</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta type="lesson" subject="AI 应用开发" seq="18" topic="向量数据库基础（Qdrant）"
+        objective="建 collection、写入向量与 payload、按相似度检索并做过滤，理解距离度量与索引"
+        mission_link="把 RAG 的检索层从内存升级到持久化库" est_minutes="15" status="new" record=""
+        created="2026-12-20" cssclass="teach">
+  <title>0018 向量数据库基础（Qdrant）</title>
+  <link rel="stylesheet" href="../../assets/teach.css">
+  <link rel="stylesheet" href="../../assets/mindmap.css">
+  <script src="../../assets/mindmap-engine.js" defer></script>
+  <script src="../../assets/quiz.js" defer></script>
+</head>
+<body>
+<div class="wrap">
+<header class="lesson-head">
+  <h1>0018 · 向量数据库基础（Qdrant）</h1>
+  <p class="lead">一句话结论：向量库存的是「向量 + 负载(payload)」；按相似度返回 Top-K，payload 用来做来源、标签、权限等过滤。</p>
+</header>
+
+<section>
+  <h2>先回忆</h2>
+  <details class="recall">
+    <summary>点开看答案</summary>
+    <div class="body">
+      核心概念：collection（向量集合）、point（一条向量 + payload）、distance（距离度量，常用 Cosine）、payload（可检索的元数据）。检索时给一个查询向量，返回最相近的若干 point。
+    </div>
+  </details>
+</section>
+
+<section>
+  <h2>知识</h2>
+
+  <h3>核心概念对照</h3>
+  <table>
+    <tr><th>概念</th><th>含义</th><th>对应操作</th></tr>
+    <tr><td>collection</td><td>一类向量的集合，类似表</td><td><code>create_collection</code></td></tr>
+    <tr><td>point</td><td>一条记录：id + vector + payload</td><td><code>upsert</code></td></tr>
+    <tr><td>vector</td><td>文本浮点数组，维度固定</td><td>建库时定 <code>size</code></td></tr>
+    <tr><td>payload</td><td>结构化元数据，可被过滤</td><td>写在 point 里</td></tr>
+    <tr><td>distance</td><td>相似度度量</td><td><code>COSINE</code>/<code>EUCLIDEAN</code>/<code>DOT</code></td></tr>
+    <tr><td>score</td><td>检索返回的相关度分数</td><td>命中结果的 <code>.score</code></td></tr>
+  </table>
+
+  <h3>建库与写入</h3>
+  <pre><code>from qdrant_client import QdrantClient
+from qdrant_client.models import VectorParams, Distance
+
+client = QdrantClient(":memory:")
+client.create_collection(
+    "docs",
+    vectors_config=VectorParams(size=384, distance=Distance.COSINE),
+)
+client.upsert(collection_name="docs", points=[
+    {"id": 1, "vector": [0.1]*384, "payload": {"src": "a.txt", "text": "..."}},
+])</code></pre>
+  <ul>
+    <li><code>size</code> 必须和 embedding 输出维度一致，不一致会报错。</li>
+    <li>重复 <code>upsert</code> 同 id 覆盖旧记录；payload 可放任意 JSON。</li>
+  </ul>
+
+  <h3>检索与过滤</h3>
+  <pre><code>hits = client.query_points(
+    collection_name="docs",
+    query=[0.1]*384,
+    limit=3,
+    query_filter={"must": [{"key": "src", "match": {"value": "a.txt"}}]},
+)
+for point in hits.points:
+    print(point.score, point.payload)</code></pre>
+  <table>
+    <tr><th>逻辑</th><th>字段</th><th>含义</th></tr>
+    <tr><td>must</td><td>全部满足</td><td>AND</td></tr>
+    <tr><td>should</td><td>任一满足</td><td>OR</td></tr>
+    <tr><td>must_not</td><td>都不满足</td><td>排除项</td></tr>
+  </table>
+
+  <h3>距离度量与规模</h3>
+  <ul>
+    <li>Cosine 看方向，对长度不敏感，文本检索最常用；Euclidean 看几何距离；Dot product 用于已归一化向量。</li>
+    <li>度量在建库时定死，换度量要重建 collection。</li>
+    <li>规模上来后关注 HNSW 近似索引、召回率与延迟；内存模式只适合开发。</li>
+  </ul>
+</section>
+
+<section>
+  <h2>技能练习</h2>
+
+  <div class="quiz">
+    <div class="q">Q1. 建 collection 时，向量 size 必须与什么一致？</div>
+    <label><input type="radio" name="q1" data-correct="1">embedding 模型输出的向量维度</label>
+    <label><input type="radio" name="q1" data-correct="0">文档切片的字符长度</label>
+    <label><input type="radio" name="q1" data-correct="0">payload 字段的数量</label>
+    <div class="feedback"></div>
+  </div>
+
+  <div class="quiz">
+    <div class="q">Q2. 想只返回某个来源的记录，检索时应使用？</div>
+    <label><input type="radio" name="q2" data-correct="1">query_filter 的 must 按 src 字段 match</label>
+    <label><input type="radio" name="q2" data-correct="0">把 Top-K 调大再人工筛</label>
+    <label><input type="radio" name="q2" data-correct="0">换一种距离度量</label>
+    <div class="feedback"></div>
+  </div>
+
+  <ol>
+    <li><code>uv venv &amp;&amp; uv pip install qdrant-client</code>。</li>
+    <li>建 <code>size=8</code> 的 collection，写入 5 条带 payload（<code>src</code>、<code>text</code>）的向量。</li>
+    <li>按查询向量检索，打印每条 <code>score</code> 与 payload。</li>
+    <li>加 <code>must</code> 过滤，确认其他来源被排除。</li>
+    <li>把度量换成 <code>EUCLIDEAN</code>，对比排序变化。</li>
+  </ol>
+</section>
+
+<section>
+  <h2>面试题</h2>
+  <details class="recall">
+    <summary>1. collection / point / payload 分别是什么？</summary>
+    <div class="body">collection 是向量命名空间；point 是一条向量 + payload；payload 是随向量存的结构化元数据，用于过滤。</div>
+  </details>
+  <details class="recall">
+    <summary>2. 距离度量在建库时要注意什么？</summary>
+    <div class="body">建库时定死，换度量需重建；查询与入库必须同一度量与维度。</div>
+  </details>
+  <details class="recall">
+    <summary>3. 带条件检索怎么做？</summary>
+    <div class="body">检索时按 payload 字段加过滤条件（标签 / 来源 / 权限），先过滤再算相似度。</div>
+  </details>
+</section>
+
+<section>
+  <h2>一手资源</h2>
+  <p class="src"><a href="https://qdrant.tech/documentation/concepts/search/">Qdrant 官方文档 · Search</a> — 概念与客户端 API 以官方为准。</p>
+</section>
+
+<nav class="links">
+  <a href="../index.html">学科首页</a>
+  <a href="0017-rag-minimal-loop.html">上一课：RAG 闭环</a>
+  <a href="0019-skill-tool-wrapper.html">下一课：Skill 工具封装</a>
+  <a href="../reference/术语表.html">术语表</a>
+</nav>
+
+<footer class="ask">有卡点可直接向老师追问。</footer>
+</div>
+</body>
+</html>

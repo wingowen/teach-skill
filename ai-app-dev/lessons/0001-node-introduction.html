@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta type="lesson" subject="AI 应用开发" seq="1" topic="Node 是什么：定位、运行时与浏览器 JS 的区别"
+        objective="说清 Node 解决什么问题、由什么构成、和浏览器 JS 的异同与适用场景"
+        mission_link="理解后端用 Node 的前因后果" est_minutes="15" status="new" record=""
+        created="2026-12-20" cssclass="teach">
+  <title>0001 Node 是什么</title>
+  <link rel="stylesheet" href="../../assets/teach.css">
+  <link rel="stylesheet" href="../../assets/mindmap.css">
+  <script src="../../assets/mindmap-engine.js" defer></script>
+  <script src="../../assets/quiz.js" defer></script>
+</head>
+<body>
+<div class="wrap">
+<header class="lesson-head">
+  <h1>0001 · Node 是什么：定位、运行时与浏览器 JS 的区别</h1>
+  <p class="lead">一句话结论：Node 是把 JavaScript 搬到浏览器之外运行的服务端运行时；它复用 V8 引擎，补上文件、网络、进程等操作系统能力，天生适合 I/O 密集型的后端服务。</p>
+</header>
+
+<section>
+  <h2>先回忆</h2>
+  <details class="recall">
+    <summary>点开看答案</summary>
+    <div class="body">
+      JavaScript 原本只能在浏览器里跑，依赖浏览器提供的 DOM、BOM 等 API。Node 用 V8 引擎执行 JS 语法，再通过 <code>libuv</code> 提供事件循环、文件系统、网络、子进程等底层能力，让 JS 能写命令行工具和后端服务。
+    </div>
+  </details>
+</section>
+
+<section>
+  <h2>知识</h2>
+
+  <h3>前因后果：为什么会有 Node</h3>
+  <ul>
+    <li>早期 Web 后端用 Java、PHP、Python 等语言；前端团队则熟悉 JavaScript。</li>
+    <li>Node（2009）让同一套 JS 语言能直接写服务端，前后端语言统一。</li>
+    <li>它的设计取向：高并发、I/O 密集场景（聊天、API、代理、实时推送），而不是 CPU 重计算。</li>
+  </ul>
+
+  <h3>Node 由什么构成</h3>
+  <table>
+    <tr><th>组成</th><th>作用</th></tr>
+    <tr><td>V8 引擎</td><td>Google 开源的 JS 解释/编译引擎，负责执行语法与运行时语义</td></tr>
+    <tr><td>libuv</td><td>跨平台 C 库，提供事件循环、异步 I/O、线程池</td></tr>
+    <tr><td>内置模块</td><td><code>fs</code>、<code>http</code>、<code>path</code>、<code>os</code>、<code>events</code> 等操作系统能力</td></tr>
+    <tr><td>npm</td><td>包注册与依赖管理生态</td></tr>
+  </table>
+
+  <h3>Node JS vs 浏览器 JS</h3>
+  <table>
+    <tr><th>维度</th><th>浏览器 JS</th><th>Node JS</th></tr>
+    <tr><td>运行位置</td><td>浏览器标签页</td><td>服务器 / 命令行</td></tr>
+    <tr><td>DOM / BOM</td><td>有（操作页面）</td><td>无</td></tr>
+    <tr><td>网络能力</td><td>受浏览器同源 / 安全策略限制</td><td>可直接监听端口、发请求、读写文件</td></tr>
+    <tr><td>全局对象</td><td><code>window</code></td><td><code>globalThis</code> / <code>process</code></td></tr>
+    <tr><td>输入输出</td><td>用户交互、页面渲染</td><td>文件、数据库、HTTP、子进程</td></tr>
+    <tr><td>模块系统</td><td>早期无标准，现支持 ESM</td><td>原生支持 CJS，现也支持 ESM</td></tr>
+  </table>
+  <p>共同点：核心语言规范（类型、闭包、异步、原型等）一致，学会的 JS 语法两边通用。</p>
+
+  <h3>适合 / 不适合 Node 的场景</h3>
+  <table>
+    <tr><th>适合</th><th>不适合</th></tr>
+    <tr><td>REST / API 服务、实时聊天、Web 推送</td><td>CPU 密集型计算（加密、视频转码、大模型推理）</td></tr>
+    <tr><td>工具脚本、构建工具、BFF 层</td><td>多线程重并行任务</td></tr>
+    <tr><td>前后端同构、全栈项目</td><td>对系统底层控制要求极高的场景</td></tr>
+  </table>
+
+  <h3>怎么判断用什么</h3>
+  <ul>
+    <li>任务大部分时间在等 I/O（网络、数据库、文件）→ Node 异步模型很合适。</li>
+    <li>任务吃满 CPU 做计算 → 单线程 Node 会阻塞，应另选语言或放工作线程 / 独立服务。</li>
+  </ul>
+</section>
+
+<section>
+  <h2>技能练习</h2>
+
+  <div class="quiz">
+    <div class="q">Q1. Node 执行 JavaScript 语法主要靠哪个组件？</div>
+    <label><input type="radio" name="q1" data-correct="0">libuv</label>
+    <label><input type="radio" name="q1" data-correct="1">V8 引擎</label>
+    <label><input type="radio" name="q1" data-correct="0">npm</label>
+    <div class="feedback"></div>
+  </div>
+
+  <div class="quiz">
+    <div class="q">Q2. 下面哪个场景更适合用 Node？</div>
+    <label><input type="radio" name="q2" data-correct="1">高并发、大量等待网络与数据库的 API 服务</label>
+    <label><input type="radio" name="q2" data-correct="0">长时间吃满单核的数值计算</label>
+    <label><input type="radio" name="q2" data-correct="0">需要多线程并行压满 CPU 的转码任务</label>
+    <div class="feedback"></div>
+  </div>
+
+  <ol>
+    <li>在终端运行 <code>node -v</code> 确认版本；运行 <code>node -e "console.log(globalThis.process.version)"</code> 看运行时信息。</li>
+    <li>写一个 <code>hello.js</code> 打印一句话，用 <code>node hello.js</code> 跑通。</li>
+    <li>对比：浏览器控制台有 <code>window</code>，Node 里没有，确认两者全局对象差异。</li>
+  </ol>
+</section>
+
+<section>
+  <h2>面试题</h2>
+  <details class="recall">
+    <summary>1. Node 由哪几部分组成？为什么说它复用了浏览器的 JS？</summary>
+    <div class="body">V8 引擎执行 JS 语法；libuv 提供事件循环、异步 I/O 与线程池；内置模块补上文件、网络、进程等操作系统能力；npm 管理生态。核心语言规范与浏览器一致，只是去掉 DOM/BOM、补上服务端能力。</div>
+  </details>
+  <details class="recall">
+    <summary>2. Node 适合 / 不适合什么场景？为什么？</summary>
+    <div class="body">适合 I/O 密集、高并发的 API、聊天、工具脚本；单线程主线程不能被长同步计算占住，CPU 密集或重并行任务应另选语言，或放到工作线程 / 独立服务。</div>
+  </details>
+</section>
+
+<section>
+  <h2>一手资源</h2>
+  <p class="src"><a href="https://nodejs.org/en/learn/getting-started/introduction-to-nodejs">Node.js 官方 · Introduction to Node.js</a> — 定位、构成与适用场景以官方入门为准。</p>
+</section>
+
+<nav class="links">
+  <a href="../index.html">学科首页</a>
+  <a href="0002-js-foundations.html">下一课：JS 语言地基</a>
+  <a href="../reference/术语表.html">术语表</a>
+</nav>
+
+<footer class="ask">有卡点可直接向老师追问。</footer>
+</div>
+</body>
+</html>

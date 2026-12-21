@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta type="lesson" subject="AI 应用开发" seq="20" topic="Agent 循环：规划-工具-观察"
+        objective="实现 ReAct 最小循环，多步调用工具直到给出答案，能控步数、管上下文、记录每步"
+        mission_link="从单轮问答升级到自主多步执行" est_minutes="15" status="new" record=""
+        created="2026-12-20" cssclass="teach">
+  <title>0020 Agent 循环：规划 - 工具 - 观察</title>
+  <link rel="stylesheet" href="../../assets/teach.css">
+  <link rel="stylesheet" href="../../assets/mindmap.css">
+  <script src="../../assets/mindmap-engine.js" defer></script>
+  <script src="../../assets/quiz.js" defer></script>
+</head>
+<body>
+<div class="wrap">
+<header class="lesson-head">
+  <h1>0020 · Agent 循环：规划 - 工具 - 观察</h1>
+  <p class="lead">一句话结论：Agent 就是一个循环：模型决定动作 → 执行工具 → 观察结果 → 再判断，直到模型给出最终回答，或撞上步数上限。</p>
+</header>
+
+<section>
+  <h2>先回忆</h2>
+  <details class="recall">
+    <summary>点开看答案</summary>
+    <div class="body">
+      ReAct 四步：Thought（想下一步）→ Action（选工具 + 参数）→ Observation（工具结果）→ 重复。终止条件：模型不再返回工具调用（给出最终回答），或达到 <code>MAX_STEPS</code> 防止死循环。
+    </div>
+  </details>
+</section>
+
+<section>
+  <h2>知识</h2>
+
+  <h3>循环结构</h3>
+  <pre><code>任务进入
+  ├─ 模型思考（Thought）
+  ├─ 需要工具 → 选工具+参数（Action）
+  ├─ 执行工具，拿到结果（Observation）
+  └─ 回到模型继续判断
+        └─ 不再调用工具 → 输出最终回答</code></pre>
+
+  <h3>最小循环代码</h3>
+  <pre><code>MAX_STEPS = 5
+
+def run_agent(task, llm, tools, tool_defs) -&gt; str:
+    messages = [
+        {"role": "system", "content": "你可以调用工具逐步完成任务。"},
+        {"role": "user", "content": task},
+    ]
+    for step in range(MAX_STEPS):
+        resp = llm(messages, tools=tool_defs)
+        msg = resp.choices[0].message
+        messages.append(msg)
+
+        if not msg.tool_calls:          # 终止 1：最终回答
+            return msg.content
+
+        for call in msg.tool_calls:
+            result = run_tool(call.function.name,
+                              json.loads(call.function.arguments), tools)
+            messages.append({"role": "tool",
+                             "tool_call_id": call.id, "content": result})
+    return "已达最大步数，任务未完成。"   # 终止 2：超上限</code></pre>
+
+  <h3>关键控制点</h3>
+  <table>
+    <tr><th>控制点</th><th>为什么需要</th><th>做法</th></tr>
+    <tr><td>步数上限</td><td>模型可能反复调同一工具、陷入死循环</td><td><code>MAX_STEPS</code>，到顶返回兜底</td></tr>
+    <tr><td>上下文管理</td><td>多轮后消息变长，又贵又撞窗口</td><td>老消息摘要 / 截断，保留关键结论</td></tr>
+    <tr><td>可观测</td><td>排错要知道每步想了什么、做了什么</td><td>记录 Thought、Action、Observation、耗时</td></tr>
+    <tr><td>权限边界</td><td>写操作有副作用</td><td>变更类工具按业务加人工确认</td></tr>
+    <tr><td>失败收尾</td><td>工具不能一直失败</td><td>错误回喂模型，限定重试次数后退出</td></tr>
+  </table>
+
+  <h3>一条轨迹样例</h3>
+  <table>
+    <tr><th>步</th><th>Thought</th><th>Action</th><th>Observation</th></tr>
+    <tr><td>1</td><td>需要先知道天气</td><td><code>get_weather(city="深圳")</code></td><td>22℃ 晴</td></tr>
+    <tr><td>2</td><td>晴天不用带伞</td><td>（无工具）</td><td>最终回答：不用带伞</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>技能练习</h2>
+
+  <div class="quiz">
+    <div class="q">Q1. Agent 循环必须设步数上限，主要为了防止？</div>
+    <label><input type="radio" name="q1" data-correct="1">模型反复调用同一工具陷入死循环</label>
+    <label><input type="radio" name="q1" data-correct="0">响应文本太长被截断</label>
+    <label><input type="radio" name="q1" data-correct="0">工具参数格式不合法</label>
+    <div class="feedback"></div>
+  </div>
+
+  <div class="quiz">
+    <div class="q">Q2. 工具执行完，结果应当如何回到模型？</div>
+    <label><input type="radio" name="q2" data-correct="0">直接作为最终消息展示给用户即可</label>
+    <label><input type="radio" name="q2" data-correct="1">作为带 tool_call_id 的 tool 消息追加，再调模型</label>
+    <label><input type="radio" name="q2" data-correct="0">存进向量库，下轮再检索</label>
+    <div class="feedback"></div>
+  </div>
+
+  <ol>
+    <li>用上一课工具集，写循环跑「查天气 → 判断是否带伞」两步任务。</li>
+    <li>加 <code>MAX_STEPS=5</code>，打印每步 Thought、Action、Observation。</li>
+    <li>构造工具失败场景，观察循环如何收尾（错误是否回喂、是否退出）。</li>
+    <li>让模型重复调用同一工具，验证步数上限能拦住死循环。</li>
+    <li>记录一次完整轨迹表格，便于复盘哪步决策不合理。</li>
+  </ol>
+</section>
+
+<section>
+  <h2>面试题</h2>
+  <details class="recall">
+    <summary>1. ReAct 循环的三步是什么？</summary>
+    <div class="body">Thought 推理 → Action 调工具 → Observation 观察结果，交替直到给出最终答案。</div>
+  </details>
+  <details class="recall">
+    <summary>2. 为什么必须设步数上限和上下文管理？</summary>
+    <div class="body">防死循环、控 token 成本；超步数兜底，按需裁剪历史。</div>
+  </details>
+  <details class="recall">
+    <summary>3. 关键控制点有哪些？</summary>
+    <div class="body">步数上限、工具白名单、上下文裁剪、轨迹记录、失败兜底。</div>
+  </details>
+</section>
+
+<section>
+  <h2>一手资源</h2>
+  <p class="src"><a href="https://docs.anthropic.com/en/docs/agents-and-tools/tool-use/overview">Anthropic Tool Use · Agent 流程</a> — 多步工具调用与终止条件的工程实践说明。</p>
+</section>
+
+<nav class="links">
+  <a href="../index.html">学科首页</a>
+  <a href="0019-skill-tool-wrapper.html">上一课：Skill 工具封装</a>
+  <a href="0021-harness-memory-design.html">下一课：Harness 与记忆</a>
+  <a href="../reference/术语表.html">术语表</a>
+</nav>
+
+<footer class="ask">有卡点可直接向老师追问。</footer>
+</div>
+</body>
+</html>

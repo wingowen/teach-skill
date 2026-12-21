@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta type="lesson" subject="AI 应用开发" seq="19" topic="Skill 开发：工具调用函数封装"
+        objective="把一个外部 API 封装成 LLM 可调用的 tool，完成 描述→选型→解析参数→执行→结果回喂 全流程"
+        mission_link="让模型能操作外部世界" est_minutes="15" status="new" record=""
+        created="2026-12-20" cssclass="teach">
+  <title>0019 Skill 开发：工具调用函数封装</title>
+  <link rel="stylesheet" href="../../assets/teach.css">
+  <link rel="stylesheet" href="../../assets/mindmap.css">
+  <script src="../../assets/mindmap-engine.js" defer></script>
+  <script src="../../assets/quiz.js" defer></script>
+</head>
+<body>
+<div class="wrap">
+<header class="lesson-head">
+  <h1>0019 · Skill 开发：工具调用函数封装</h1>
+  <p class="lead">一句话结论：Skill/工具 = 一份「函数签名描述 + 一个可执行函数」；模型只输出要调哪个函数、参数是什么，真正执行由你的代码完成，结果再喂回模型。</p>
+</header>
+
+<section>
+  <h2>先回忆</h2>
+  <details class="recall">
+    <summary>点开看答案</summary>
+    <div class="body">
+      工具描述三要素：<code>name</code>、<code>description</code>、<code>parameters</code>（JSON Schema）。模型返回 <code>tool_calls</code>，每条含函数名与 <code>arguments</code>（JSON 字符串）；你解析后调用本地函数，把结果作为 <code>tool</code> 角色消息回传，模型再据此生成自然语言回答。
+    </div>
+  </details>
+</section>
+
+<section>
+  <h2>知识</h2>
+
+  <h3>一轮工具调用的时序</h3>
+  <pre><code>你的后端                模型
+  │  工具描述清单 + 用户问题
+  │ ─────────────────────▶
+  │                        决定调用某工具，返回 tool_call(函数名, 参数)
+  │ ◀─────────────────────
+  │  解析参数 → 执行本地函数
+  │  结果作为 tool 消息回传
+  │ ─────────────────────▶
+  │                        结合工具结果生成最终回答</code></pre>
+
+  <h3>工具描述结构</h3>
+  <pre><code>{
+  "type": "function",
+  "function": {
+    "name": "get_weather",
+    "description": "查询指定城市当前天气",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "city": {"type": "string", "description": "城市名，如 深圳"}
+      },
+      "required": ["city"]
+    }
+  }
+}</code></pre>
+  <table>
+    <tr><th>字段</th><th>作用</th><th>写法要点</th></tr>
+    <tr><td><code>name</code></td><td>函数标识，代码里查实现</td><td>蛇形小写，见名知意</td></tr>
+    <tr><td><code>description</code></td><td>告诉模型何时该用</td><td>写清适用场景与边界</td></tr>
+    <tr><td><code>properties</code></td><td>参数名 → 类型/描述</td><td>类型用 JSON Schema</td></tr>
+    <tr><td><code>required</code></td><td>必填参数列表</td><td>缺失模型应补问</td></tr>
+  </table>
+
+  <h3>解析并执行</h3>
+  <pre><code>TOOLS = {"get_weather": get_weather}
+
+def run_tool(tool_call) -&gt; str:
+    name = tool_call.function.name
+    try:
+        args = json.loads(tool_call.function.arguments)
+    except json.JSONDecodeError:
+        return f"工具参数解析失败：{tool_call.function.arguments}"
+    fn = TOOLS.get(name)
+    if fn is None:
+        return f"未知工具：{name}"
+    try:
+        return fn(**args)
+    except Exception as e:
+        return f"工具执行出错：{e}"</code></pre>
+
+  <h3>结果回喂</h3>
+  <pre><code>messages.append(model_msg)
+messages.append({
+    "role": "tool",
+    "tool_call_id": tool_call.id,
+    "content": result,
+})
+final = llm(messages)</code></pre>
+  <ul>
+    <li><code>tool</code> 消息必须带 <code>tool_call_id</code>，与对应调用配对。</li>
+    <li>工具返回是给模型看的，再由模型组织语言给用户。</li>
+  </ul>
+
+  <h3>工具设计原则</h3>
+  <table>
+    <tr><th>原则</th><th>说明</th></tr>
+    <tr><td>一事一工具</td><td>一个工具只做一件事，复杂动作拆多个</td></tr>
+    <tr><td>描述具体</td><td>写清何时用、参数含义，减少误选</td></tr>
+    <tr><td>参数可校验</td><td>类型、必填、取值范围执行前检查</td></tr>
+    <tr><td>失败可回喂</td><td>异常转成文字结果，让模型决定下一步</td></tr>
+    <tr><td>写操作谨慎</td><td>涉及变更的工具按业务加人工确认</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>技能练习</h2>
+
+  <div class="quiz">
+    <div class="q">Q1. 模型返回的 <code>arguments</code> 是什么格式？</div>
+    <label><input type="radio" name="q1" data-correct="0">已经是可直接取值的字典</label>
+    <label><input type="radio" name="q1" data-correct="1">JSON 字符串，需要 json.loads 解析</label>
+    <label><input type="radio" name="q1" data-correct="0">函数源码片段</label>
+    <div class="feedback"></div>
+  </div>
+
+  <div class="quiz">
+    <div class="q">Q2. 工具执行抛异常时，后端应当？</div>
+    <label><input type="radio" name="q2" data-correct="0">直接中断会话，把栈轨迹给用户</label>
+    <label><input type="radio" name="q2" data-correct="1">兜底返回错误文字，作为 tool 结果回喂模型</label>
+    <label><input type="radio" name="q2" data-correct="0">静默吞掉，继续等下一次调用</label>
+    <div class="feedback"></div>
+  </div>
+
+  <ol>
+    <li>封装 <code>search_notes(keyword)</code> 工具，本地列表模拟检索。</li>
+    <li>写出 JSON Schema 描述（含 description、required）。</li>
+    <li>把描述传给模型，让它根据问题决定是否调用。</li>
+    <li>解析 <code>arguments</code> 执行，结果作为 <code>tool</code> 消息回传，拿到最终回答。</li>
+    <li>传未定义工具名 / 坏参数，验证兜底分支不崩溃。</li>
+  </ol>
+</section>
+
+<section>
+  <h2>面试题</h2>
+  <details class="recall">
+    <summary>1. 一轮工具调用的时序是什么？</summary>
+    <div class="body">模型返回工具名 + 参数 → 后端解析并执行 → 把结果回喂给模型 → 模型继续生成。</div>
+  </details>
+  <details class="recall">
+    <summary>2. 工具描述结构包含哪些关键字段？</summary>
+    <div class="body">工具名、描述、参数 schema（类型 / 说明 / 是否必填）；描述要让模型知道何时用、怎么传参。</div>
+  </details>
+  <details class="recall">
+    <summary>3. 工具设计有哪些原则？</summary>
+    <div class="body">单一职责、参数明确、失败有兜底、结果结构化；模型只出参数，执行由后端完成。</div>
+  </details>
+</section>
+
+<section>
+  <h2>一手资源</h2>
+  <p class="src"><a href="https://platform.openai.com/docs/guides/function-calling">OpenAI Function Calling 指南</a> — 工具描述格式与多轮调用流程是兼容接口通用规范。</p>
+</section>
+
+<nav class="links">
+  <a href="../index.html">学科首页</a>
+  <a href="0018-vector-db-qdrant.html">上一课：向量库 Qdrant</a>
+  <a href="0020-agent-react-loop.html">下一课：Agent ReAct 循环</a>
+  <a href="../reference/术语表.html">术语表</a>
+</nav>
+
+<footer class="ask">有卡点可直接向老师追问。</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta type="lesson" subject="AI 应用开发" seq="2" topic="JavaScript 语言地基：类型、作用域、闭包、现代语法与异步"
+        objective="掌握写 Node 服务所必需的 JS 语法与运行时概念：基本类型、作用域与闭包、解构/展开/模板串、对象与类、Promise/Async-Await、数组与对象方法"
+        mission_link="为后续 Node 模块、事件循环、后端框架课打语言地基" est_minutes="30" status="new" record=""
+        created="2026-12-20" cssclass="teach">
+  <title>0002 JavaScript 语言地基</title>
+  <link rel="stylesheet" href="../../assets/teach.css">
+  <link rel="stylesheet" href="../../assets/mindmap.css">
+  <script src="../../assets/terms.js"></script>
+  <script src="../../assets/term-engine.js" defer></script>
+  <script src="../../assets/mindmap-engine.js" defer></script>
+  <script src="../../assets/quiz.js" defer></script>
+</head>
+<body>
+<div class="wrap">
+<header class="lesson-head">
+  <h1>0002 · JavaScript 语言地基</h1>
+  <p class="lead">一句话结论：Node 跑的就是 JavaScript，写后端前先把语言本身的类型、作用域/闭包、现代语法和异步惯用法稳住；这些在浏览器与 Node 两侧通用。</p>
+</header>
+
+<section>
+  <h2>先回忆</h2>
+  <details class="recall">
+    <summary>点开看答案</summary>
+    <div class="body">
+      JS 是动态类型、原型链、单线程脚本语言。变量用 <code>const</code>（不可重新赋值）/ <code>let</code>（可重新赋值）声明，<code>var</code> 已弃用。函数是一等公民，闭包让函数能记住外层作用域的变量。异步用 Promise 与 <code>async/await</code> 组织，避免回调嵌套。
+    </div>
+  </details>
+</section>
+
+<section>
+  <h2>知识</h2>
+
+  <h3>基本类型与值</h3>
+  <table>
+    <tr><th>类型</th><th>说明</th><th>注意点</th></tr>
+    <tr><td><code>string</code></td><td>字符串，不可变</td><td>用 <code>===</code> 比较，不用 <code>==</code></td></tr>
+    <tr><td><code>number</code></td><td>双精度浮点，整数与小数同一类型</td><td>大整数用 <code>BigInt</code>；金额避免浮点误差</td></tr>
+    <tr><td><code>boolean</code></td><td><code>true</code> / <code>false</code></td><td>真值表：0、""、null、undefined、NaN 为假</td></tr>
+    <tr><td><code>null</code> / <code>undefined</code></td><td>空值 / 未定义</td><td>读属性缺失返回 <code>undefined</code>；<code>null</code> 是显式置空</td></tr>
+    <tr><td><code>object</code></td><td>普通对象、数组、函数、Map 等引用类型</td><td>赋值传引用，比较比的是引用地址</td></tr>
+    <tr><td><code>symbol</code> / <code>BigInt</code></td><td>唯一键 / 大整数</td><td>后端较少直接用，遇到能识别即可</td></tr>
+  </table>
+
+  <h3>语言特性：动态类型 · 原型链 · 单线程脚本</h3>
+  <p>四个标签是 JS 的语言判定，先各给一个标准，细节在后续课展开。</p>
+
+  <h4>动态类型（dynamically typed）</h4>
+  <p>类型绑在<strong>值</strong>上、不绑在<strong>变量</strong>上：变量声明不写类型，运行期可以改存不同类型；类型错误要到运行时才暴露。</p>
+  <pre><code>let x = 1;        // x 现在持有 number
+x = "hi";         // 合法，换成 string
+x = { a: 1 };     // 再换成 object</code></pre>
+  <p>对照静态类型（TS / Java）：变量声明类型，赋值不符在编译期就报错。后端为兜底，常用类型注解、TypeScript 或入口 schema 校验。</p>
+
+  <h4>原型链（prototype chain）</h4>
+  <p>JS 没有类式继承：对象自身找不到某个属性 / 方法时，沿 <code>[[Prototype]]</code> 链往上找，直到 <code>null</code>。<code>class</code> 只是这套机制的语法糖。</p>
+  <pre><code>const arr = [1, 2, 3];
+arr.map((n) =&gt; n);
+// map 不在 arr 自身，沿原型链找到 Array.prototype.map</code></pre>
+  <ul>
+    <li>每个构造函数 / 类有 <code>prototype</code>；实例通过原型链接到它。</li>
+    <li>继承 = 把原型链接上；<code>extends</code> 做的就是这件事。</li>
+  </ul>
+
+  <details class="recall">
+    <summary>扩展阅读：JS 原型链 vs Java / Python 类继承（横向对照）</summary>
+    <div class="body">
+      <p><strong>一句话</strong>：三者表象都是「找不到成员就沿祖先链往上找」，真正不同的是链上挂的是什么、继承关系怎么建立。Java / Python 是<strong>类与类</strong>之间的继承，JS 是<strong>对象与对象</strong>之间的原型链接——所以 JS 这条链专门叫「原型链」。</p>
+
+      <p><strong>共同点：向上查找</strong></p>
+      <table>
+        <tr><th>语言</th><th>查找顺序</th><th>终点</th></tr>
+        <tr><td>JS</td><td>实例 → 原型 → 上层原型</td><td><code>null</code></td></tr>
+        <tr><td>Java</td><td>实例 → 父类 → 祖先类</td><td><code>Object</code></td></tr>
+        <tr><td>Python</td><td>实例 → 类 → 父类（<code>__mro__</code> 线性化）</td><td><code>object</code></td></tr>
+      </table>
+
+      <p><strong>本质差异</strong></p>
+      <table>
+        <tr><th>维度</th><th>JS（基于原型）</th><th>Java（基于类）</th><th>Python（基于类）</th></tr>
+        <tr><td>继承发生在</td><td>对象 ↔ 对象</td><td>类 ↔ 类</td><td>类 ↔ 类</td></tr>
+        <tr><td>链上每层</td><td>普通原型对象</td><td>类</td><td>类</td></tr>
+        <tr><td>关系怎么建</td><td>运行时把 <code>[[Prototype]]</code> 指向另一对象，可动态改</td><td><code>extends</code>，编译期定</td><td>类头写父类，支持多继承</td></tr>
+        <tr><td>方法归属</td><td>可挂实例，也可挂原型对象</td><td>类</td><td>类</td></tr>
+        <tr><td>方法是否拷贝</td><td>不拷贝，只链接</td><td>子类获得父类方法</td><td>子类获得父类方法</td></tr>
+        <tr><td>类型系统</td><td>动态</td><td>静态</td><td>动态</td></tr>
+      </table>
+
+      <p><strong>极简示例：只链接、不拷贝</strong></p>
+      <pre><code>// JS：obj 的原型链到 proto，greet 并未复制进 obj
+const proto = { greet() { return "hi"; } };
+const obj = Object.create(proto);
+obj.greet(); // 自身没有 greet，沿链找到 proto.greet</code></pre>
+      <pre><code># Python：链上是类，沿 MRO 找到 A.greet
+class A:
+    def greet(self): return "hi"
+class B(A): pass
+B().greet()</code></pre>
+
+      <p><strong>用 Java / Python 直觉套 JS 容易踩的坑</strong></p>
+      <ul>
+        <li>别以为 <code>class</code> 生成了一份独立模板——底下仍是对象链接。</li>
+        <li>别以为父类方法被拷贝进子类——JS 只链接。</li>
+        <li><code>instanceof</code> 查的是原型链上有没有这个原型，不是严格类型判定。</li>
+      </ul>
+
+      <p><strong>诚实的边界</strong>：Python 同样是动态语言、一切皆对象，距离比 Java 近；JS 现在写 <code>class extends</code> 体感已很像类继承，差异主要在底层模型。三者「沿祖先链查找」的核心思想相通，都是 OO 的通用机制。</p>
+    </div>
+  </details>
+
+  <h4>单线程（single-threaded）</h4>
+  <p>JS 代码在<strong>一条主线程</strong>上按顺序执行，同一时刻只跑一段代码；并发靠事件循环调度异步回调（详见 <a href="0004-event-loop-async.html">0004 事件循环与异步</a>）。注意：单线程指 JS 执行线程，底层 libuv / 浏览器另有线程池跑 I/O，不等于整个运行时只有一个线程。</p>
+
+  <h4>脚本语言（scripting language）</h4>
+  <p>源码由运行时（Node 里是 V8）直接加载执行，开发者不用先手动编译成机器码；V8 内部有 JIT 即时编译优化，但使用形态是「写脚本 → 跑」。对照 C / Java：需先编译成二进制 / 字节码再运行。</p>
+
+  <table>
+    <tr><th>标签</th><th>判定标准</th><th>对照 / 反例</th><th>详见</th></tr>
+    <tr><td>动态类型</td><td>类型在值上，变量运行期可换类型</td><td>静态类型 TS / Java，编译期检查</td><td>本课</td></tr>
+    <tr><td>原型链</td><td>找不到属性沿原型向上查找</td><td>类式继承</td><td>本课 / 0007</td></tr>
+    <tr><td>单线程</td><td>主线程一次跑一段，并发靠事件循环</td><td>多线程并行</td><td>0004</td></tr>
+    <tr><td>脚本语言</td><td>运行时直接执行，无需手动预编译</td><td>C / Java 先编译</td><td>—</td></tr>
+  </table>
+
+  <h3>声明与作用域</h3>
+  <pre><code>const host = "0.0.0.0";   // 不可重新赋值，优先用
+let port = 3000;          // 可重新赋值
+// var 有函数作用域与变量提升，现代代码不再使用
+
+if (true) {
+  let x = 1;              // 块级作用域，出了 if 访问不到
+}</code></pre>
+  <ul>
+    <li>作用域：全局 → 函数 → 块；内层可读外层，外层读不到内层。</li>
+  </ul>
+
+  <h4>const 与可变性：绑定不可变，不是值不可变</h4>
+  <p><code>const</code> 锁的是<strong>绑定</strong>（变量名指向谁），不是指向的对象内部。<code>const obj = {}</code> 不能再 <code>obj = ...</code>，但仍可改 <code>obj.a</code>。</p>
+  <pre><code>const obj = {};
+obj.a = 1;      // ✅ 改同一对象内部；绑定没变
+obj = { b: 2 }; // ❌ TypeError: Assignment to constant variable（重新绑定）
+
+const arr = [1, 2];
+arr.push(3);    // ✅ 改内容
+arr = [4];      // ❌ 重新绑定，报错</code></pre>
+  <table>
+    <tr><th>类型</th><th>内容能否原地改</th><th>说明</th></tr>
+    <tr><td>基本类型（number / string / boolean / null / undefined / symbol / BigInt）</td><td>不可变</td><td>没有改值本身的操作，只能整体换成另一个值；字符串下标赋值无效</td></tr>
+    <tr><td>引用类型（object / array / function / Map / Set）</td><td>可变</td><td>改的是同一容器内部：加属性、push 元素</td></tr>
+  </table>
+  <p>「能不能重新赋值（换指向）」跟类型无关，只看声明：<code>let</code> 可重新绑定，<code>const</code> 不可；两者区别只在引用类型内部仍可改。想冻结对象内容用 <code>Object.freeze(obj)</code>（浅冻结，只冻一层）。</p>
+  <p>横向对照：Java 的 <code>final</code> 引用变量同理——<code>final List&lt;T&gt; list</code> 仍可 <code>add</code>，只是不能再指向另一个 List。</p>
+
+  <h3>闭包</h3>
+  <p>函数在定义时记住外层作用域，即使在外层执行完后被调用，仍能访问那些变量：</p>
+  <pre><code>function makeCounter() {
+  let n = 0;
+  return () =&gt; ++n;       // 返回的函数闭包持有 n
+}
+const next = makeCounter();
+next(); // 1
+next(); // 2</code></pre>
+  <p>后端常见用途：私有状态、工厂函数、中间件包装（下一课框架课会用到）。</p>
+
+  <h3>现代语法（ES6+）</h3>
+  <table>
+    <tr><th>特性</th><th>写法</th><th>用途</th></tr>
+    <tr><td>箭头函数</td><td><code>(a, b) =&gt; a + b</code></td><td>短函数；不绑定自己的 <code>this</code></td></tr>
+    <tr><td>解构</td><td><code>const { method, url } = req;</code><br><code>const [first, ...rest] = arr;</code></td><td>从对象/数组取值，少写重复赋值</td></tr>
+    <tr><td>展开 / 剩余</td><td><code>{ ...a, b: 1 }</code>、<code>...args</code></td><td>浅拷贝对象/数组、合并参数</td></tr>
+    <tr><td>模板串</td><td><code>`User ${name}`</code></td><td>插值与多行字符串</td></tr>
+    <tr><td>默认参数</td><td><code>function f(x = 1) {}</code></td><td>参数缺省兜底</td></tr>
+    <tr><td>可选链 / 空值合并</td><td><code>req?.body?.a</code>、<code>v ?? "默认"</code></td><td>安全取深层字段；<code>??</code> 只对 null/undefined 兜底</td></tr>
+  </table>
+
+  <h4>逐个示例（后端高频写法）</h4>
+
+  <p><strong>箭头函数</strong>：短回调；单参数可省括号，单条 <code>return</code> 可省大括号与 <code>return</code>。</p>
+  <pre><code>const add = (a, b) =&gt; a + b;          // 等价 function add(a, b) { return a + b; }
+const double = n =&gt; n * 2;           // 单参数省括号，单条 return 省 {}
+const list = [1, 2, 3].map((n) =&gt; n * 2); // [2, 4, 6]
+// 箭头函数不绑定自己的 this，适合回调；别用它当对象方法或构造函数</code></pre>
+
+  <p><strong>解构</strong>：直接从对象 / 数组里把值取到变量。</p>
+  <pre><code>const req = { method: "GET", url: "/users", body: { id: 1 } };
+
+// 对象解构：取 method、url
+const { method, url } = req;
+method; // "GET"
+
+// 数组解构：取第一个，其余进 rest
+const [first, ...rest] = [10, 20, 30];
+first; // 10   rest; // [20, 30]
+
+// 函数参数直接解构（后端最常见：从 req 取字段）
+function handler({ method, url }) {
+  return `${method} ${url}`;
+}
+handler(req); // "GET /users"
+
+// 嵌套解构 + 默认值
+const { body: { id = 0 } } = req;
+id; // 1</code></pre>
+
+  <p><strong>展开 / 剩余</strong>：浅拷贝与合并；<code>...</code> 收集剩余参数。</p>
+  <pre><code>// 数组：拷贝、合并
+const a = [1, 2];
+const b = [...a, 3, 4];   // [1, 2, 3, 4]
+const c = [...a, ...b];   // 拼接两个数组
+
+// 对象：浅拷贝，追加 / 覆盖字段
+const user = { name: "wingo", role: "dev" };
+const admin = { ...user, role: "admin", active: true };
+// { name: "wingo", role: "admin", active: true }
+
+// 对象简写：变量名与键同名时可省略
+const name = "wingo", role = "dev";
+const person = { name, role }; // 等价 { name: name, role: role }
+
+// 剩余参数：收集成数组
+function sum(...nums) {
+  return nums.reduce((s, n) =&gt; s + n, 0);
+}
+sum(1, 2, 3); // 6</code></pre>
+
+  <p><strong>模板串</strong>：反引号包裹，<code>${}</code> 插值，可直接换行。</p>
+  <pre><code>const name = "wingo";
+const msg = `你好，${name}，共 ${1 + 2} 条记录`;
+// "你好，wingo，共 3 条记录"
+
+const multi = `第一行
+第二行`; // 保留换行</code></pre>
+
+  <p><strong>默认参数</strong>：参数为 <code>undefined</code> 时兜底（传 <code>null</code> 不会兜底）。</p>
+  <pre><code>function greet(name = "访客", lang = "zh") {
+  return `${lang}: ${name}`;
+}
+greet();        // "zh: 访客"
+greet("wingo"); // "zh: wingo"</code></pre>
+
+  <p><strong>可选链 <code>?.</code> 与空值合并 <code>??</code></strong>：安全取深层字段，避免空值抛错。</p>
+  <pre><code>const req2 = { body: null };
+
+// 可选链：任一层为空就返回 undefined，不抛错
+req2?.body?.id; // undefined
+
+// 空值合并：只在 null / undefined 时兜底
+const id = req2?.body?.id ?? 0; // 0
+
+// 区分 ||：''、0、false 也会被 || 兜底；?? 只认 null/undefined
+const x = 0 ?? 5; // 0
+const y = 0 || 5; // 5</code></pre>
+
+  <h3>对象与数组常用方法</h3>
+  <pre><code>// 对象：键值读取、合并、取值
+const user = { name: "wingo", role: "dev" };
+Object.keys(user);   // ["name", "role"]
+Object.values(user); // ["wingo", "dev"]
+const merged = { ...user, active: true };
+
+// 数组：声明式遍历与变换，优先用链式方法而非 for + push
+const nums = [1, 2, 3];
+nums.map((n) =&gt; n * 2);        // [2, 4, 6]
+nums.filter((n) =&gt; n &gt; 1);      // [2, 3]
+nums.reduce((s, n) =&gt; s + n, 0); // 6
+nums.find((n) =&gt; n === 2);      // 2
+nums.some((n) =&gt; n &gt; 2);        // true</code></pre>
+  <p>注意：<code>map</code>/<code>filter</code> 返回新数组，不改原数组；<code>sort</code>/<code>reverse</code> 会原地修改。</p>
+
+  <h3>类与原型</h3>
+  <pre><code>// 基类：封装状态
+class ChatSession {
+  constructor(id) {
+    this.id = id;
+    this.history = [];
+  }
+  add(turn) { this.history.push(turn); }
+  latest() { return this.history[this.history.length - 1]; }
+}
+
+const s = new ChatSession("a1");
+s.add({ role: "user", text: "hi" });</code></pre>
+
+  <pre><code>// 子类：extends 继承，super 调父类
+class AgentSession extends ChatSession {
+  constructor(id, model) {
+    super(id);            // 先调父类 constructor，拿到 id、history
+    this.model = model;   // 子类自己的字段
+  }
+  add(turn) {
+    super.add(turn);      // 复用父类 add，再做子类扩展
+    turn.model = this.model;
+  }
+}
+
+const agent = new AgentSession("a1", "gpt-x");
+agent.add({ role: "user", text: "hi" });
+agent.latest(); // 父类方法，沿原型链直接可用</code></pre>
+
+  <ul>
+    <li><code>class</code> 是原型继承的语法糖；后端写实体、封装状态时常用。</li>
+    <li><code>extends</code>：建立子类 → 父类的原型链接；<code>super(...)</code> 调父类构造，子类构造里必须先调才能用 <code>this</code>。</li>
+    <li><code>super.method()</code>：调父类同名方法，再叠加子类逻辑。</li>
+    <li>底层仍是前面讲的原型链：<code>new</code> 出的实例沿原型找到父类方法，不做方法拷贝。</li>
+  </ul>
+
+  <h3>异步：Promise 与 Async/Await</h3>
+  <p>网络请求、读文件、定时器这类耗时操作不能卡住主线程；它们先返回一个「将来才有的结果」，就是 <strong>Promise</strong>。三种状态：<code>pending</code>（等待）→ <code>fulfilled</code>（成功）/ <code>rejected</code>（失败）。</p>
+
+  <h4>一步步怎么用（模拟后端请求）</h4>
+  <pre><code>// 1) 定义一个异步函数：200ms 后交出结果
+function getUser(id) {
+  return new Promise((resolve, reject) =&gt; {
+    setTimeout(() =&gt; {
+      if (id &gt; 0) resolve({ id: id, name: "wingo" }); // 成功：交出结果
+      else reject(new Error("非法 id"));              // 失败：交出错误
+    }, 200);
+  });
+}
+
+// 2) async 函数里用 await 等待，写法像同步代码
+async function main() {
+  const user = await getUser(1);     // 等 Promise 完成，拿到 resolve 的值
+  console.log(user.name);            // "wingo"
+
+  const profile = await getUser(user.id); // 上一步拿到后再走下一步
+  return profile;
+}
+
+main();</code></pre>
+
+  <p><strong>等价的链式写法</strong>（<code>await</code> 普及前的旧写法，能看懂即可）：</p>
+  <pre><code>getUser(1)
+  .then((user) =&gt; getUser(user.id))
+  .then((profile) =&gt; console.log(profile))
+  .catch((err) =&gt; console.error(err.message));</code></pre>
+
+  <p><strong>并发</strong>：多个请求并行发出，全部回来后再继续。</p>
+  <pre><code>const [u1, u2, u3] = await Promise.all([getUser(1), getUser(2), getUser(3)]);</code></pre>
+
+  <ul>
+    <li><code>await</code> 后面跟一个 Promise；完成后解包出 <code>resolve</code> 的值。</li>
+    <li><code>async</code> 函数的返回值会自动包成 Promise；<code>await</code> 只能在 <code>async</code> 函数或顶层模块里用。</li>
+    <li>忘了 <code>await</code>：拿到的是 Promise 对象本身，不是结果——后端最常见的低级错误。</li>
+  </ul>
+  <table>
+    <tr><th>API</th><th>行为</th></tr>
+    <tr><td><code>Promise.all</code></td><td>全部成功才返回数组；任一失败立即 reject</td></tr>
+    <tr><td><code>Promise.allSettled</code></td><td>等全部结束，返回每项的成败状态</td></tr>
+    <tr><td><code>Promise.race</code></td><td>取最先结束的那个（无论成败）</td></tr>
+    <tr><td><code>Promise.any</code></td><td>取最先成功的；全部失败才 reject</td></tr>
+  </table>
+  <div class="warn"><code>await</code> 必须在 <code>async</code> 函数或顶层模块中；忘了 await 会拿到一个 Promise 而不是结果，这是后端最常见的低级错误。</div>
+
+  <h3>错误处理</h3>
+  <pre><code>try {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+} catch (err) {
+  console.error("调用失败：", err.message);  // 后端统一在此兜底
+} finally {
+  // 释放资源：关闭连接、清理定时器等
+}</code></pre>
+</section>
+
+<section>
+  <h2>技能练习</h2>
+
+  <div class="quiz">
+    <div class="q">Q1. 声明一个不会被重新赋值、但内部属性仍可修改的对象，应该用？</div>
+    <label><input type="radio" name="q1" data-correct="1">const obj = {}</label>
+    <label><input type="radio" name="q1" data-correct="0">let obj = {}</label>
+    <label><input type="radio" name="q1" data-correct="0">var obj = {}</label>
+    <div class="feedback"></div>
+  </div>
+
+  <div class="quiz">
+    <div class="q">Q2. 想并发请求两个接口并在两者都成功后继续，应使用？</div>
+    <label><input type="radio" name="q2" data-correct="0">依次 await 两次 fetch</label>
+    <label><input type="radio" name="q2" data-correct="1">Promise.all 包两个 fetch</label>
+    <label><input type="radio" name="q2" data-correct="0">Promise.race 包两个 fetch</label>
+    <div class="feedback"></div>
+  </div>
+
+  <div class="quiz">
+    <div class="q">Q3. 取 <code>req.body.userId</code>，但 <code>req.body</code> 可能为空，最稳妥的写法是？</div>
+    <label><input type="radio" name="q3" data-correct="0">req.body.userId</label>
+    <label><input type="radio" name="q3" data-correct="1">req?.body?.userId</label>
+    <label><input type="radio" name="q3" data-correct="0">req!?.body!.userId</label>
+    <div class="feedback"></div>
+  </div>
+
+  <ol>
+    <li>写一个 <code>lab.mjs</code>：用解构从一个 <code>{ method, url, headers }</code> 对象取值并打印。</li>
+    <li>写 <code>makeLogger(prefix)</code> 闭包，返回一个 <code>log(msg)</code>，每次输出带前缀；调用两次确认各自状态独立。</li>
+    <li>用数组方法把 <code>[{k:"a",n:3},{k:"b",n:5}]</code> 映射成名字数组并按 <code>n</code> 求和。</li>
+    <li>写 <code>async function</code> 并发 await 两个 <code>fetch</code>（可用本地示例地址），用 <code>try/catch</code> 兜底。</li>
+  </ol>
+</section>
+
+<section>
+  <h2>面试题</h2>
+  <details class="recall">
+    <summary>1. const 声明的对象能不能改属性？为什么？</summary>
+    <div class="body">可以。const 指绑定不可重新赋值，不是值不可变；对象内部属性仍可修改。</div>
+  </details>
+  <details class="recall">
+    <summary>2. 微任务和宏任务谁先执行？各举两个例子。</summary>
+    <div class="body">当前同步代码结束后先清空微任务（Promise.then、queueMicrotask、process.nextTick），再取下一个宏任务（setTimeout、I/O 回调、setImmediate）。</div>
+  </details>
+  <details class="recall">
+    <summary>3. 忘了 await 一个 async 调用会发生什么？</summary>
+    <div class="body">拿到的是 Promise 而非结果，后续逻辑读到的不是期望值；需要在 async 函数内 await。</div>
+  </details>
+</section>
+
+<section>
+  <h2>一手资源</h2>
+  <p class="src"><a href="https://developer.mozilla.org/zh-CN/docs/Web/JavaScript/Guide">MDN · JavaScript 指南</a> — 类型、作用域、函数、异步的权威参考，语法细节以 MDN 与 ECMAScript 规范为准。</p>
+  <p class="src"><a href="https://nodejs.org/en/learn/getting-started/introduction-to-nodejs">Node.js 官方 · Learn JavaScript</a> — 语言在 Node 侧的运行约定。</p>
+</section>
+
+<nav class="links">
+  <a href="../index.html">学科首页</a>
+  <a href="0001-node-introduction.html">上一课：Node 是什么</a>
+  <a href="0003-module-system.html">下一课：模块系统</a>
+  <a href="../reference/术语表.html">术语表</a>
+</nav>
+
+<footer class="ask">有卡点可直接向老师追问。</footer>
+</div>
+</body>
+</html>

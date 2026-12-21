@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta type="lesson" subject="AI 应用开发" seq="22" topic="A2-UI / AG-UI 协议"
+        objective="读懂协议事件模型，能设计文本/工具/状态事件报文，判断 SSE 与 WebSocket 选型"
+        mission_link="对接标准 AI 交互协议" est_minutes="15" status="new" record=""
+        created="2026-12-20" cssclass="teach">
+  <title>0022 A2-UI / AG-UI 协议</title>
+  <link rel="stylesheet" href="../../assets/teach.css">
+  <link rel="stylesheet" href="../../assets/mindmap.css">
+  <script src="../../assets/mindmap-engine.js" defer></script>
+  <script src="../../assets/quiz.js" defer></script>
+</head>
+<body>
+<div class="wrap">
+<header class="lesson-head">
+  <h1>0022 · A2-UI / AG-UI 协议</h1>
+  <p class="lead">一句话结论：AI 协议定义「模型输出怎么传给界面」：文本块、工具调用、状态、人工介入等事件的标准格式；后端产出标准事件，前端按类型渲染。</p>
+</header>
+
+<section>
+  <h2>先回忆</h2>
+  <details class="recall">
+    <summary>点开看答案</summary>
+    <div class="body">
+      AG-UI（Agent-User Interaction）规范 Agent 与 UI 之间的事件流：消息、工具调用、状态更新、中断等；A2-UI 面向人机交互的报文约定。协议让不同前端能接同一套 Agent 后端，后端不用为每种界面私有适配。
+    </div>
+  </details>
+</section>
+
+<section>
+  <h2>知识</h2>
+
+  <h3>协议解决的场景</h3>
+  <table>
+    <tr><th>场景</th><th>协议要约定的事</th></tr>
+    <tr><td>流式文本</td><td>增量文本怎么逐块渲染、怎么标记结束</td></tr>
+    <tr><td>工具 / 思考过程</td><td>工具调用名、参数、结果怎么展示</td></tr>
+    <tr><td>任务状态</td><td>进行中、等待确认、完成、失败怎么同步</td></tr>
+    <tr><td>人工介入</td><td>审批、补充信息怎么回传后端</td></tr>
+    <tr><td>中断恢复</td><td>事件顺序、断线重连、重放依据</td></tr>
+  </table>
+
+  <h3>事件报文通用结构</h3>
+  <table>
+    <tr><th>字段</th><th>作用</th></tr>
+    <tr><td><code>id</code></td><td>事件唯一标识，用于配对 / 重连</td></tr>
+    <tr><td><code>type</code></td><td>事件类型，前端据此选渲染方式</td></tr>
+    <tr><td><code>payload</code></td><td>事件载荷（文本增量、工具名、状态等）</td></tr>
+    <tr><td><code>seq</code></td><td>时间序号，便于排序与重放</td></tr>
+  </table>
+  <pre><code>{ "id": "evt-1", "type": "text-delta", "payload": { "delta": "天气" }, "seq": 1 }
+{ "id": "evt-2", "type": "tool-call", "payload": { "name": "get_weather", "args": {"city": "深圳"} }, "seq": 2 }
+{ "id": "evt-3", "type": "status", "payload": { "state": "done" }, "seq": 3 }</code></pre>
+
+  <h3>常见事件类型</h3>
+  <table>
+    <tr><th>类型</th><th>含义</th><th>前端表现</th></tr>
+    <tr><td><code>text-delta</code></td><td>增量文本</td><td>追加到消息气泡</td></tr>
+    <tr><td><code>tool-call</code></td><td>发起工具调用</td><td>展示工具卡片 / 加载态</td></tr>
+    <tr><td><code>tool-result</code></td><td>工具返回</td><td>回填卡片内容</td></tr>
+    <tr><td><code>status</code></td><td>任务状态</td><td>进行中 / 等待 / 完成 / 失败</td></tr>
+    <tr><td><code>human-input</code></td><td>需要人工介入</td><td>弹表单 / 审批按钮</td></tr>
+    <tr><td><code>error</code></td><td>错误</td><td>错误提示与重试入口</td></tr>
+  </table>
+
+  <h3>SSE vs WebSocket</h3>
+  <table>
+    <tr><th>维度</th><th>SSE</th><th>WebSocket</th></tr>
+    <tr><td>方向</td><td>服务端 → 客户端为主，客户端另走 HTTP</td><td>全双工，双向实时</td></tr>
+    <tr><td>实现</td><td>基于 HTTP，简单</td><td>独立协议，需握手</td></tr>
+    <tr><td>适用</td><td>流式文本、状态推送</td><td>频繁双向交互、协同编辑</td></tr>
+    <tr><td>成本</td><td>低，易穿透代理</td><td>高，连接维护更复杂</td></tr>
+  </table>
+  <p>AI 对话以服务端流式推送为主，SSE 通常够用；需要客户端高频实时回传、双向长连接时再上 WebSocket。</p>
+</section>
+
+<section>
+  <h2>技能练习</h2>
+
+  <div class="quiz">
+    <div class="q">Q1. 协议事件带 id 与序号，最主要为了支持？</div>
+    <label><input type="radio" name="q1" data-correct="0">压缩报文体积</label>
+    <label><input type="radio" name="q1" data-correct="1">断线重连后配对、排序与重放</label>
+    <label><input type="radio" name="q1" data-correct="0">加密事件内容</label>
+    <div class="feedback"></div>
+  </div>
+
+  <div class="quiz">
+    <div class="q">Q2. 以服务端单向流式推送文本为主的 AI 对话，通常选？</div>
+    <label><input type="radio" name="q2" data-correct="1">SSE</label>
+    <label><input type="radio" name="q2" data-correct="0">WebSocket 全双工</label>
+    <label><input type="radio" name="q2" data-correct="0">轮询 HTTP 长连接</label>
+    <div class="feedback"></div>
+  </div>
+
+  <ol>
+    <li>读 AG-UI 官方事件类型清单，列出 3 类你后端需要的事件及用途。</li>
+    <li>设计两条 SSE 报文：<code>text-delta</code> 与 <code>tool-call</code>，含 id/type/payload/序号。</li>
+    <li>补一条 <code>status=done</code> 与一条 <code>human-input</code> 事件。</li>
+    <li>判断你的应用更适合 SSE 还是 WebSocket，从方向、频率、部署环境写明理由。</li>
+  </ol>
+</section>
+
+<section>
+  <h2>面试题</h2>
+  <details class="recall">
+    <summary>1. 协议要约定哪些事？为什么需要标准事件流？</summary>
+    <div class="body">事件类型、报文结构、字段、前后端渲染含义；标准协议让后端与前端解耦、可互换。</div>
+  </details>
+  <details class="recall">
+    <summary>2. 常见事件类型有哪些？前端分别怎么表现？</summary>
+    <div class="body">文本、工具调用、状态、推理、子 Agent 等；文本上屏、工具显示调用、状态更新进度。</div>
+  </details>
+  <details class="recall">
+    <summary>3. SSE 和 WebSocket 怎么选？</summary>
+    <div class="body">AI 对话多为服务端单向流式推送，选 SSE（基于 HTTP、简单）；需要双向实时通信再用 WebSocket。</div>
+  </details>
+</section>
+
+<section>
+  <h2>一手资源</h2>
+  <p class="src"><a href="https://docs.ag-ui.com/sdk/python/core/events">AG-UI 官方文档 · Events</a> — 事件模型与集成方式以规范原文为准。</p>
+</section>
+
+<nav class="links">
+  <a href="../index.html">学科首页</a>
+  <a href="0021-harness-memory-design.html">上一课：Harness 与记忆</a>
+  <a href="0023-linux-git-docker-deploy.html">下一课：部署规范</a>
+  <a href="../reference/术语表.html">术语表</a>
+</nav>
+
+<footer class="ask">有卡点可直接向老师追问。</footer>
+</div>
+</body>
+</html>

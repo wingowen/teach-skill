@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta type="lesson" subject="AI 应用开发" seq="14" topic="Python uv 工程化：虚拟环境、依赖锁定、脚本、配置隔离、目录结构与测试"
+        objective="掌握用 uv 建隔离环境、声明与锁定依赖、管理脚本与入口、环境变量隔离配置、分层目录与基础测试，形成可复现的 Python 后端工程"
+        mission_link="Python 侧依赖与交付规范，与 Node 工程化对称" est_minutes="25" status="new" record=""
+        created="2026-12-20" cssclass="teach">
+  <title>0014 Python uv 工程化</title>
+  <link rel="stylesheet" href="../../assets/teach.css">
+  <link rel="stylesheet" href="../../assets/mindmap.css">
+  <script src="../../assets/mindmap-engine.js" defer></script>
+  <script src="../../assets/quiz.js" defer></script>
+</head>
+<body>
+<div class="wrap">
+<header class="lesson-head">
+  <h1>0014 · Python uv 工程化</h1>
+  <p class="lead">一句话结论：Python 项目统一用 <code>uv</code> 管理隔离环境与依赖：<code>uv venv</code> 建环境、<code>uv add</code> 装包并写进 <code>pyproject.toml</code>、lock 文件锁定版本；配置走环境变量，代码分层组织并配基础测试。</p>
+</header>
+
+<section>
+  <h2>先回忆</h2>
+  <details class="recall">
+    <summary>点开看答案</summary>
+    <div class="body">
+      项目依赖不能装进全局解释器。uv 是高速 Python 包/环境管理工具：一个 <code>pyproject.toml</code> 声明项目与依赖，<code>uv.lock</code> 锁定解析结果，保证不同机器复现安装。本项目约定不改全局环境。
+    </div>
+  </details>
+</section>
+
+<section>
+  <h2>知识</h2>
+
+  <h3>为什么用 uv</h3>
+  <table>
+    <tr><th>对比</th><th>传统 pip + venv</th><th>uv</th></tr>
+    <tr><td>环境管理</td><td>手动建 venv、激活、pip install</td><td>一条命令建环境并同步依赖</td></tr>
+    <tr><td>依赖锁定</td><td>常靠 requirements.txt 手工维护</td><td>生成 <code>uv.lock</code>，锁定整棵依赖树</td></tr>
+    <tr><td>速度</td><td>纯 Python 解析，较慢</td><td>Rust 实现，解析与安装快</td></tr>
+    <tr><td>约定</td><td>分散</td><td>统一 <code>pyproject.toml</code></td></tr>
+  </table>
+
+  <h3>初始化与常用命令</h3>
+  <pre><code># 1) 建项目（生成 pyproject.toml 与隔离环境）
+uv init
+uv venv                       # 或显式创建 .venv
+
+# 2) 装依赖：写进 pyproject.toml 并同步环境
+uv add httpx pydantic
+uv add --dev pytest ruff      # 开发/测试依赖
+
+# 3) 按 lock 文件复现安装
+uv sync
+
+# 4) 运行脚本 / 测试（自动用项目环境）
+uv run python app.py
+uv run pytest
+
+# 5) 查看 / 移除依赖
+uv pip list
+uv remove httpx</code></pre>
+
+  <h3>pyproject.toml 结构</h3>
+  <pre><code>[project]
+name = "ai-backend"
+version = "0.1.0"
+requires-python = "&gt;=3.11"
+dependencies = [
+  "httpx&gt;=0.27",
+  "pydantic&gt;=2",
+]
+
+[dependency-groups]
+dev = ["pytest&gt;=8", "ruff&gt;=0.6"]
+
+[project.scripts]
+serve = "app.main:run"        # uv run serve 作为入口命令</code></pre>
+  <ul>
+    <li><code>requires-python</code> 声明最低解释器版本。</li>
+    <li>运行时依赖放 <code>dependencies</code>；测试/ lint 放开发依赖组。</li>
+    <li><code>uv.lock</code> 提交进仓库；<code>.venv</code> 忽略。</li>
+  </ul>
+
+  <h3>配置与环境隔离</h3>
+  <pre><code>import os
+from dataclasses import dataclass
+
+@dataclass
+class Config:
+    port: int
+    model_base_url: str
+    api_key: str
+
+def load_config() -&gt; Config:
+    return Config(
+        port=int(os.getenv("PORT", "3000")),
+        model_base_url=os.getenv("MODEL_BASE_URL", ""),
+        api_key=os.getenv("MODEL_API_KEY", ""),
+    )</code></pre>
+  <table>
+    <tr><th>环境</th><th>配置来源</th></tr>
+    <tr><td>本地</td><td><code>.env</code>（配合 python-dotenv 启动时注入），加入 .gitignore</td></tr>
+    <tr><td>测试/生产</td><td>部署平台环境变量注入</td></tr>
+  </table>
+  <div class="warn">密钥、连接串不进代码、不进仓库；仓库只留 <code>.env.example</code> 模板。</div>
+
+  <h3>目录结构（与 Node 侧对称）</h3>
+  <pre><code>ai-backend-py/
+├── pyproject.toml
+├── uv.lock
+├── .env.example
+├── .gitignore
+├── app/
+│   ├── main.py            # 入口装配
+│   ├── config.py          # 配置读取
+│   ├── routes/            # 路由/接口层
+│   ├── services/          # 业务逻辑
+│   ├── lib/               # 客户端封装、工具
+│   └── models/            # 数据结构 / pydantic 模型
+└── tests/                 # pytest 用例</code></pre>
+
+  <h3>类型与校验</h3>
+  <ul>
+    <li>用类型注解标注入参/返回；<code>pydantic</code> 做请求体与配置的结构化校验。</li>
+    <li><code>ruff</code> 做 lint 与格式检查；按团队约定统一风格。</li>
+  </ul>
+
+  <h3>测试基础</h3>
+  <pre><code># tests/test_services.py
+def test_add():
+    assert add(1, 2) == 3
+
+# 运行：uv run pytest
+# 业务逻辑写成纯函数，外部依赖（模型客户端、DB）可 mock</code></pre>
+  <table>
+    <tr><th>类型</th><th>测什么</th></tr>
+    <tr><td>单元</td><td>纯函数、服务层，mock 外部调用</td></tr>
+    <tr><td>集成</td><td>接口层 + 测试库/测试客户端链路</td></tr>
+  </table>
+
+  <h3>交付前检查项</h3>
+  <ul>
+    <li><code>uv sync</code> 在干净环境能装起；lock 已提交；<code>.venv</code>、<code>.env</code> 被忽略。</li>
+    <li>有入口脚本与健康检查；错误已兜底；关键逻辑有测试。</li>
+    <li>README 写清 Python 版本、<code>uv sync</code> 启动步骤与环境变量。</li>
+  </ul>
+</section>
+
+<section>
+  <h2>技能练习</h2>
+
+  <div class="quiz">
+    <div class="q">Q1. 锁定整棵依赖树、保证复现安装的文件是？</div>
+    <label><input type="radio" name="q1" data-correct="1">uv.lock</label>
+    <label><input type="radio" name="q1" data-correct="0">.venv 目录本身</label>
+    <label><input type="radio" name="q1" data-correct="0">README 里的版本说明</label>
+    <div class="feedback"></div>
+  </div>
+
+  <div class="quiz">
+    <div class="q">Q2. 测试框架、lint 工具这类仅开发期用的依赖，应放在？</div>
+    <label><input type="radio" name="q2" data-correct="1">开发依赖组（uv add --dev）</label>
+    <label><input type="radio" name="q2" data-correct="0">主 dependencies</label>
+    <label><input type="radio" name="q2" data-correct="0">全局解释器装一份</label>
+    <div class="feedback"></div>
+  </div>
+
+  <div class="quiz">
+    <div class="q">Q3. 运行项目脚本并自动使用隔离环境，正确方式是？</div>
+    <label><input type="radio" name="q3" data-correct="1">uv run python app.py</label>
+    <label><input type="radio" name="q3" data-correct="0">全局 python app.py</label>
+    <label><input type="radio" name="q3" data-correct="0">不激活环境直接 pip 跑</label>
+    <div class="feedback"></div>
+  </div>
+
+  <ol>
+    <li><code>uv init</code> 建项目，确认生成 <code>pyproject.toml</code> 与 <code>.venv</code>。</li>
+    <li><code>uv add httpx</code>、<code>uv add --dev pytest</code>，查看 <code>pyproject.toml</code> 与 <code>uv.lock</code>。</li>
+    <li>按目录结构把代码拆到 <code>app/routes</code>、<code>app/services</code>、<code>app/lib</code>。</li>
+    <li>把端口/密钥改成读环境变量，补 <code>.env.example</code>；写一条 pytest 用例并 <code>uv run pytest</code>。</li>
+  </ol>
+</section>
+
+<section>
+  <h2>面试题</h2>
+  <details class="recall">
+    <summary>1. uv 相比传统 pip + venv 解决了什么？</summary>
+    <div class="body">一条命令建环境并同步依赖，uv.lock 锁定整棵树，解析安装快，统一 pyproject.toml。</div>
+  </details>
+  <details class="recall">
+    <summary>2. 开发 / 测试依赖放哪？</summary>
+    <div class="body">dev 依赖组（uv add --dev），不进运行时 dependencies。</div>
+  </details>
+  <details class="recall">
+    <summary>3. 怎么用隔离环境跑脚本？</summary>
+    <div class="body">uv run python app.py，自动使用项目 .venv。</div>
+  </details>
+</section>
+
+<section>
+  <h2>一手资源</h2>
+  <p class="src"><a href="https://docs.astral.sh/uv/">uv 官方文档</a> — 环境、依赖、脚本与 lock 规则以官方为准。</p>
+  <p class="src"><a href="https://docs.python.org/zh-cn/3/library/venv.html">Python 官方 · 虚拟环境</a> — 隔离环境的底层概念。</p>
+  <p class="src"><a href="https://docs.pytest.org/">pytest 官方文档</a> — 测试组织与断言。</p>
+</section>
+
+<nav class="links">
+  <a href="../index.html">学科首页</a>
+  <a href="0013-python-stdlib-data-structures.html">上一课：标准库与数据结构</a>
+  <a href="0015-python-async-llm-call.html">下一课：Python 调模型（实战）</a>
+  <a href="../reference/术语表.html">术语表</a>
+</nav>
+
+<footer class="ask">有卡点可直接向老师追问。</footer>
+</div>
+</body>
+</html>

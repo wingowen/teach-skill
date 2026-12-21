@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta type="lesson" subject="AI 应用开发" seq="21" topic="AI Harness 与记忆设计"
+        objective="说清 Harness 职责，对比上下文记忆与外部存储记忆的实现、优缺点与适用场景，能设计结构化记忆"
+        mission_link="理解主流 AI 应用外壳的记忆机制" est_minutes="15" status="new" record=""
+        created="2026-12-20" cssclass="teach">
+  <title>0021 AI Harness 与记忆设计</title>
+  <link rel="stylesheet" href="../../assets/teach.css">
+  <link rel="stylesheet" href="../../assets/mindmap.css">
+  <script src="../../assets/mindmap-engine.js" defer></script>
+  <script src="../../assets/quiz.js" defer></script>
+</head>
+<body>
+<div class="wrap">
+<header class="lesson-head">
+  <h1>0021 · AI Harness 与记忆设计</h1>
+  <p class="lead">一句话结论：Harness（应用外壳）负责接模型、管上下文、调工具、维护记忆；记忆分「放上下文里」和「存外部再检索」两类，按会话长度和是否跨会话取舍。</p>
+</header>
+
+<section>
+  <h2>先回忆</h2>
+  <details class="recall">
+    <summary>点开看答案</summary>
+    <div class="body">
+      AI Harness = 模型之外的整套工程：会话管理、Prompt 拼装、工具调用、记忆、权限、观测。记忆设计核心问题：信息放哪、何时取、怎么淘汰、跨会话怎么带。
+    </div>
+  </details>
+</section>
+
+<section>
+  <h2>知识</h2>
+
+  <h3>Harness 模块</h3>
+  <table>
+    <tr><th>模块</th><th>职责</th></tr>
+    <tr><td>会话管理</td><td>维护多轮消息、会话 ID、状态</td></tr>
+    <tr><td>Prompt 拼装</td><td>把规则、记忆、历史、输入组织成 messages</td></tr>
+    <tr><td>工具调用</td><td>工具描述、选型、执行、结果回喂</td></tr>
+    <tr><td>记忆</td><td>短期上下文 + 长期外部存储</td></tr>
+    <tr><td>权限与安全</td><td>鉴权、敏感操作边界、输入过滤</td></tr>
+    <tr><td>观测</td><td>日志、轨迹、耗时、失败记录</td></tr>
+  </table>
+
+  <h3>两类记忆对比</h3>
+  <table>
+    <tr><th>维度</th><th>上下文记忆（消息历史）</th><th>外部记忆（库/文件）</th></tr>
+    <tr><td>实现</td><td>直接保留多轮 messages</td><td>写入向量库/DB，用时检索</td></tr>
+    <tr><td>优点</td><td>简单、时序自然、即时可见</td><td>可长期、可跨会话、省 token</td></tr>
+    <tr><td>缺点</td><td>受窗口限制、越长越贵、难跨设备</td><td>有检索误差、需维护写入与淘汰</td></tr>
+    <tr><td>适用</td><td>短会话、当前任务</td><td>长期偏好、知识库、跨天记忆</td></tr>
+  </table>
+
+  <h3>常见记忆策略</h3>
+  <table>
+    <tr><th>策略</th><th>做法</th><th>优点</th><th>局限</th></tr>
+    <tr><td>全量历史</td><td>小会话拼所有消息</td><td>简单、信息全</td><td>撞窗口、成本高</td></tr>
+    <tr><td>滑动窗口</td><td>只留最近 N 轮</td><td>控制长度</td><td>早期信息丢失</td></tr>
+    <tr><td>摘要压缩</td><td>老消息压成一段摘要</td><td>省空间、留要点</td><td>可能丢细节</td></tr>
+    <tr><td>结构化记忆</td><td>抽取偏好/事实存表，按标签召回</td><td>精确、可长期复用</td><td>需抽取与维护逻辑</td></tr>
+  </table>
+
+  <h3>结构化记忆与注入</h3>
+  <pre><code>state = {
+  "preference": "简洁回答、表格优先",
+  "taboo": "不要编造数据",
+  "goal": "准备 AI 应用开发岗",
+}</code></pre>
+  <p>检索相关记忆，拼进 system Prompt：</p>
+  <pre><code>你服务的用户画像：
+- 偏好：{preference}
+- 禁忌：{taboo}
+- 目标：{goal}</code></pre>
+
+  <h3>选择决策顺序</h3>
+  <ol>
+    <li>会话短、窗口够 → 先用上下文历史，别过度设计。</li>
+    <li>需要长期 / 跨会话 / 多设备 → 上外部记忆。</li>
+    <li>稳定事实（偏好、身份）→ 结构化存表；原始材料 → 向量检索。</li>
+    <li>定淘汰策略：何时覆盖、归档、删除。</li>
+  </ol>
+</section>
+
+<section>
+  <h2>技能练习</h2>
+
+  <div class="quiz">
+    <div class="q">Q1. 一个需要跨多天保留用户偏好的场景，更适合哪种记忆？</div>
+    <label><input type="radio" name="q1" data-correct="0">全量消息历史一直带上</label>
+    <label><input type="radio" name="q1" data-correct="1">外部结构化记忆，用时检索注入</label>
+    <label><input type="radio" name="q1" data-correct="0">滑动窗口只留最近三轮</label>
+    <div class="feedback"></div>
+  </div>
+
+  <div class="quiz">
+    <div class="q">Q2. 上下文记忆相比外部记忆的主要缺点是？</div>
+    <label><input type="radio" name="q2" data-correct="1">受窗口限制，越长越贵，难跨设备</label>
+    <label><input type="radio" name="q2" data-correct="0">检索容易产生语义误差</label>
+    <label><input type="radio" name="q2" data-correct="0">需要额外维护写入与淘汰逻辑</label>
+    <div class="feedback"></div>
+  </div>
+
+  <ol>
+    <li>同一会话分别用「全量历史」和「最近 3 轮」跑，对比一致性与 token 量。</li>
+    <li>设计 <code>user_profile</code> 表（偏好、禁忌、目标、更新时间）。</li>
+    <li>写检索逻辑：按当前问题匹配相关记忆，注入 system Prompt。</li>
+    <li>给三类需求选记忆策略：单次咨询、长期偏好、跨天项目资料，写明理由。</li>
+  </ol>
+</section>
+
+<section>
+  <h2>面试题</h2>
+  <details class="recall">
+    <summary>1. Harness 指什么？包含哪些模块？</summary>
+    <div class="body">模型之外的整套工程：会话、Prompt、工具、记忆、权限、观测；模型本身只负责推理。</div>
+  </details>
+  <details class="recall">
+    <summary>2. 上下文记忆和外部记忆有什么区别？</summary>
+    <div class="body">上下文记忆是消息历史，受窗口长度限制；外部记忆存库 / 文件，按需检索注入。</div>
+  </details>
+  <details class="recall">
+    <summary>3. 记忆策略怎么选？</summary>
+    <div class="body">先看窗口是否装得下 → 不够再做摘要 / 外部检索 → 结构化记忆按字段存取；按成本与可控性排序。</div>
+  </details>
+</section>
+
+<section>
+  <h2>一手资源</h2>
+  <p class="src"><a href="https://python.langchain.com/docs/concepts/memory/">LangChain Memory 概念文档</a> — 记忆类型与取舍框架，跨框架通用。</p>
+</section>
+
+<nav class="links">
+  <a href="../index.html">学科首页</a>
+  <a href="0020-agent-react-loop.html">上一课：Agent ReAct 循环</a>
+  <a href="0022-a2-ui-ag-ui-protocol.html">下一课：A2/AG-UI 协议</a>
+  <a href="../reference/术语表.html">术语表</a>
+</nav>
+
+<footer class="ask">有卡点可直接向老师追问。</footer>
+</div>
+</body>
+</html>

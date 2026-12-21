@@ -1,0 +1,9 @@
+[project]
+name = "teach-skill"
+version = "0.1.0"
+description = "AI 应用开发学习站点（纯静态 HTML）；Python 环境仅用于脚本与后续后端示例"
+requires-python = ">=3.13"
+dependencies = []
+
+[dependency-groups]
+dev = []

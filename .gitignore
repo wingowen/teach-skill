@@ -1,0 +1,12 @@
+# Python 虚拟环境与产物
+.venv/
+__pycache__/
+*.pyc
+uv.lock
+
+# 本地环境与日志
+.env
+logs/
+
+# 编辑器
+.DS_Store

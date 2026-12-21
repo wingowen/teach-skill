@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta type="lesson" subject="AI 应用开发" seq="12" topic="Python asyncio 异步：协程、事件循环、await、并发原语与阻塞边界"
+        objective="理解协程与事件循环模型，掌握 async/await、gather/wait、并发与串行区别，识别同步阻塞调用对事件循环的拖累，知道何时用线程/进程"
+        mission_link="并发调用模型接口、流式响应的 Python 侧基础" est_minutes="25" status="new" record=""
+        created="2026-12-20" cssclass="teach">
+  <title>0012 Python asyncio 异步</title>
+  <link rel="stylesheet" href="../../assets/teach.css">
+  <link rel="stylesheet" href="../../assets/mindmap.css">
+  <script src="../../assets/mindmap-engine.js" defer></script>
+  <script src="../../assets/quiz.js" defer></script>
+</head>
+<body>
+<div class="wrap">
+<header class="lesson-head">
+  <h1>0012 · Python asyncio 异步</h1>
+  <p class="lead">一句话结论：asyncio 用单线程事件循环跑协程，在等待 I/O 时切到别的协程；<code>async/await</code> 组织异步流程，<code>gather</code> 做并发；但同步阻塞调用会卡事件循环，需要时用线程/进程池分流。</p>
+</header>
+
+<section>
+  <h2>先回忆</h2>
+  <details class="recall">
+    <summary>点开看答案</summary>
+    <div class="body">
+      <code>async def</code> 定义协程；协程不会立刻执行，要由事件循环调度。<code>await</code> 让出控制权等一个异步结果。只有全程异步（异步 HTTP 客户端、异步数据库）才能真正并发；混用同步阻塞库会退化。
+    </div>
+  </details>
+</section>
+
+<section>
+  <h2>知识</h2>
+
+  <h3>协程与事件循环</h3>
+  <table>
+    <tr><th>概念</th><th>说明</th></tr>
+    <tr><td>协程（coroutine）</td><td><code>async def</code> 函数调用后返回的对象，暂停/恢复由调度器管理</td></tr>
+    <tr><td>事件循环</td><td>调度协程、处理 I/O 完成回调的中枢；<code>asyncio.run</code> 启动并结束循环</td></tr>
+    <tr><td>await</td><td>挂起当前协程，等可等待对象完成，期间循环可跑别的协程</td></tr>
+  </table>
+  <pre><code>import asyncio
+
+async def say_after(delay: float, msg: str) -&gt; str:
+    await asyncio.sleep(delay)      # 异步等待，不阻塞循环
+    return msg
+
+async def main():
+    result = await say_after(0.1, "hi")
+    print(result)
+
+asyncio.run(main())                # 入口：启动事件循环</code></pre>
+
+  <h3>串行 vs 并发</h3>
+  <pre><code># 串行：一个完成再下一个，总耗时叠加
+async def serial():
+    a = await say_after(1, "a")
+    b = await say_after(1, "b")
+    return a, b
+
+# 并发：gather 同时提交，总耗时约等于最慢的一个
+async def parallel():
+    a, b = await asyncio.gather(
+        say_after(1, "a"),
+        say_after(1, "b"),
+    )
+    return a, b</code></pre>
+  <table>
+    <tr><th>API</th><th>行为</th></tr>
+    <tr><td><code>asyncio.gather(*tasks)</code></td><td>并发跑全部；任一抛异常默认会传出</td></tr>
+    <tr><td><code>asyncio.wait</code></td><td>可按 <code>FIRST_COMPLETED</code>/<code>ALL_COMPLETED</code> 等条件等待</td></tr>
+    <tr><td><code>asyncio.create_task</code></td><td>把协程打包成任务尽快排入循环</td></tr>
+    <tr><td><code>asyncio.Semaphore</code></td><td>限并发数，避免下游被打爆</td></tr>
+  </table>
+
+  <h3>阻塞事件循环的陷阱</h3>
+  <ul>
+    <li>同步阻塞调用（<code>time.sleep</code>、同步 requests、重计算、大 JSON 同步解析）会卡住整个循环，其他协程全部等待。</li>
+    <li>等待 I/O 用异步客户端（如 httpx.AsyncClient、异步数据库驱动），不要在协程里调同步 HTTP 库。</li>
+  </ul>
+  <pre><code>import time
+# ❌ 阻塞：循环在此停顿
+async def bad():
+    time.sleep(1)
+
+# ✅ 异步等待
+async def good():
+    await asyncio.sleep(1)
+
+# 确实需要跑阻塞重活时，丢到线程/进程池，不占事件循环
+await asyncio.to_thread(blocking_cpu_or_io, arg)</code></pre>
+
+  <h3>取消与超时</h3>
+  <pre><code>async def fetch_with_timeout():
+    try:
+        async with asyncio.timeout(5):           # 5 秒超时
+            return await call_model(prompt)
+    except TimeoutError:
+        return {"error": "timeout"}
+
+task = asyncio.create_task(work())
+task.cancel()                                   # 主动取消</code></pre>
+
+  <h3>异步与同步库的边界</h3>
+  <table>
+    <tr><th>场景</th><th>建议</th></tr>
+    <tr><td>网络请求 / 等下游响应</td><td>用异步客户端，配合 gather 并发</td></tr>
+    <tr><td>CPU 重计算</td><td>进程池分流（绕开 GIL），别在事件循环内算</td></tr>
+    <tr><td>阻塞型第三方库</td><td>线程池 <code>to_thread</code> 包装，或换异步实现</td></tr>
+  </table>
+
+  <h3>在 AI 后端里的位置</h3>
+  <ul>
+    <li>并发调用多个模型接口、并行检索多条语料，用 <code>gather</code> + 信号量限流。</li>
+    <li>模型流式响应用异步迭代逐块读取，转发给前端（对应 Node 侧流的思路）。</li>
+  </ul>
+</section>
+
+<section>
+  <h2>技能练习</h2>
+
+  <div class="quiz">
+    <div class="q">Q1. 想让两个异步请求同时发起、都完成后继续，应使用？</div>
+    <label><input type="radio" name="q1" data-correct="0">依次 await 两个协程</label>
+    <label><input type="radio" name="q1" data-correct="1">asyncio.gather 包两个协程</label>
+    <label><input type="radio" name="q1" data-correct="0">在一个协程里顺序 sleep 两次</label>
+    <div class="feedback"></div>
+  </div>
+
+  <div class="quiz">
+    <div class="q">Q2. 在协程里调用同步阻塞的 <code>time.sleep(1)</code>，会导致？</div>
+    <label><input type="radio" name="q2" data-correct="1">事件循环被卡住，其他协程等待</label>
+    <label><input type="radio" name="q2" data-correct="0">自动切到新线程并发执行</label>
+    <label><input type="radio" name="q2" data-correct="0">被 asyncio 自动异步化，无影响</label>
+    <div class="feedback"></div>
+  </div>
+
+  <div class="quiz">
+    <div class="q">Q3. 一段必须跑的阻塞 CPU 重活，不想拖累事件循环，应？</div>
+    <label><input type="radio" name="q3" data-correct="1">用 asyncio.to_thread 或进程池分流</label>
+    <label><input type="radio" name="q3" data-correct="0">直接在协程里同步跑完</label>
+    <label><input type="radio" name="q3" data-correct="0">加 await 关键字即可异步</label>
+    <div class="feedback"></div>
+  </div>
+
+  <ol>
+    <li>写两个 <code>say_after</code> 协程，先用串行 <code>await</code> 计时，再改 <code>gather</code> 对比总耗时。</li>
+    <li>用 <code>Semaphore</code> 限制 3 个并发，提交 6 个模拟任务观察节奏。</li>
+    <li>给一个模拟调用套 <code>asyncio.timeout</code>，触发超时并捕获 <code>TimeoutError</code>。</li>
+    <li>找一处同步阻塞调用，改成 <code>asyncio.to_thread</code> 包装。</li>
+  </ol>
+</section>
+
+<section>
+  <h2>面试题</h2>
+  <details class="recall">
+    <summary>1. async/await 里协程什么时候让出控制权？</summary>
+    <div class="body">await 一个可等待对象时挂起当前协程，事件循环可去跑别的协程。</div>
+  </details>
+  <details class="recall">
+    <summary>2. gather / wait / race 有什么区别？</summary>
+    <div class="body">gather 全成功才返回；wait 可按条件等待；race 取最先结束的那个（无论成败）。</div>
+  </details>
+  <details class="recall">
+    <summary>3. 在协程里调同步阻塞的 time.sleep 会怎样？阻塞重活怎么分流？</summary>
+    <div class="body">会卡住事件循环；阻塞 CPU / IO 用 asyncio.to_thread 或进程池，不占事件循环。</div>
+  </details>
+</section>
+
+<section>
+  <h2>一手资源</h2>
+  <p class="src"><a href="https://docs.python.org/zh-cn/3/library/asyncio.html">Python 官方文档 · asyncio</a> — 事件循环、协程、任务与并发原语以官方为准。</p>
+  <p class="src"><a href="https://docs.python.org/zh-cn/3/library/asyncio-task.html">Python 官方 · 协程与任务</a> — gather、wait、超时与取消细节。</p>
+</section>
+
+<nav class="links">
+  <a href="../index.html">学科首页</a>
+  <a href="0011-python-foundations.html">上一课：Python 语法地基</a>
+  <a href="0013-python-stdlib-data-structures.html">下一课：标准库与数据结构</a>
+  <a href="../reference/术语表.html">术语表</a>
+</nav>
+
+<footer class="ask">有卡点可直接向老师追问。</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>local.teach-skill.static-site</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>__PYTHON__</string>
+    <string>-m</string>
+    <string>http.server</string>
+    <string>9999</string>
+    <string>--bind</string>
+    <string>0.0.0.0</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>__SITE_ROOT__</string>
+
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+
+  <key>StandardOutPath</key>
+  <string>__SITE_ROOT__/logs/http-server.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>__SITE_ROOT__/logs/http-server.err.log</string>
+</dict>
+</plist>

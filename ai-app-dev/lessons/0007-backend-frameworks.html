@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta type="lesson" subject="AI 应用开发" seq="7" topic="Node 后端框架：Express / Fastify、路由、中间件、错误处理与 API 模式"
+        objective="理解框架相对裸 http 解决了什么，掌握路由、中间件链、统一错误处理、入参校验、鉴权、日志与 API 响应约定，能在 Express 与 Fastify 间做选择"
+        mission_link="把裸 http 服务升级成可维护的后端框架应用" est_minutes="30" status="new" record=""
+        created="2026-12-20" cssclass="teach">
+  <title>0007 Node 后端框架</title>
+  <link rel="stylesheet" href="../../assets/teach.css">
+  <link rel="stylesheet" href="../../assets/mindmap.css">
+  <script src="../../assets/mindmap-engine.js" defer></script>
+  <script src="../../assets/quiz.js" defer></script>
+</head>
+<body>
+<div class="wrap">
+<header class="lesson-head">
+  <h1>0007 · Node 后端框架</h1>
+  <p class="lead">一句话结论：框架在裸 <code>http</code> 之上补了路由分发、中间件链、请求解析和错误处理；选 Express 图生态成熟，选 Fastify 图性能与内建校验，核心概念（路由/中间件/错误兜底）两边相通。</p>
+</header>
+
+<section>
+  <h2>先回忆</h2>
+  <details class="recall">
+    <summary>点开看答案</summary>
+    <div class="body">
+      上一课用 <code>node:http</code> 手写了路由和请求体读取。框架把这些重复工作标准化：按方法+路径匹配路由，用中间件逐层加工请求/响应，统一在错误处理中间件兜底。
+    </div>
+  </details>
+</section>
+
+<section>
+  <h2>知识</h2>
+
+  <h3>框架解决了什么</h3>
+  <table>
+    <tr><th>裸 http 手写</th><th>框架提供</th></tr>
+    <tr><td>自己拆 method + 路径、解析 query</td><td>声明式路由（<code>app.get/post/...</code>）与路径参数</td></tr>
+    <tr><td>自己收集请求体 Buffer</td><td>内建/插件解析 JSON、表单</td></tr>
+    <tr><td>每个路由重复写响应头与错误分支</td><td>中间件链、统一错误处理、约定响应格式</td></tr>
+    <tr><td>手动挂日志、鉴权、限流</td><td>可组合的中间件 / 插件生态</td></tr>
+  </table>
+
+  <h3>Express vs Fastify</h3>
+  <table>
+    <tr><th>维度</th><th>Express</th><th>Fastify</th></tr>
+    <tr><td>定位</td><td>老牌、生态最大、中间件最多</td><td>高性能、内建 JSON Schema 校验与序列化</td></tr>
+    <tr><td>路由</td><td>成熟，文档/教程多</td><td>API 风格接近 Express，插件体系清晰</td></tr>
+    <tr><td>校验</td><td>常配合 Zod/Joi 中间件</td><td>内建 schema 校验与序列化优化</td></tr>
+    <tr><td>适用</td><td>快速落地、找现成方案</td><td>对吞吐与规范校验要求高的服务</td></tr>
+  </table>
+  <div class="tip">两者路由与中间件思路一致，先掌握一套，另一套可平移。本项目示例以 Express 为主。</div>
+
+  <h3>路由与请求/响应对象</h3>
+  <pre><code>import express from "express";
+const app = express();
+app.use(express.json());                 // 解析 JSON 请求体
+
+app.get("/healthz", (req, res) =&gt; {
+  res.json({ status: "up" });
+});
+
+app.get("/users/:id", (req, res) =&gt; {
+  const { id } = req.params;            // 路径参数
+  const q = req.query.q;                 // 查询参数
+  res.json({ id, q });
+});
+
+app.post("/chat", async (req, res) =&gt; {
+  const { message } = req.body;         // 请求体
+  res.status(201).json({ echo: message });
+});
+
+app.listen(3000, () =&gt; console.log("on :3000"));</code></pre>
+  <table>
+    <tr><th>对象</th><th>常用字段/方法</th></tr>
+    <tr><td><code>req</code></td><td><code>req.params</code> 路径参数、<code>req.query</code> 查询、<code>req.body</code> 体、<code>req.headers</code></td></tr>
+    <tr><td><code>res</code></td><td><code>res.json()</code>、<code>res.status()</code>、<code>res.send()</code>、<code>res.set()</code></td></tr>
+  </table>
+
+  <h3>中间件链</h3>
+  <p>中间件是能访问 <code>req</code>/<code>res</code> 和下一个函数的函数；按注册顺序执行，<code>next()</code> 把控制权交给下一个。</p>
+  <pre><code>// 日志中间件：记录每个请求
+app.use((req, res, next) =&gt; {
+  console.log(`${req.method} ${req.url}`);
+  next();
+});
+
+// 鉴权中间件：挂到需要保护的路由
+function auth(req, res, next) {
+  const token = req.headers.authorization;
+  if (!token) return res.status(401).json({ error: "unauthorized" });
+  req.user = { token };
+  next();
+}
+app.get("/me", auth, (req, res) =&gt; res.json(req.user));</code></pre>
+  <ul>
+    <li>全局中间件用 <code>app.use</code>；路由级中间件挂在具体路由上。</li>
+    <li>常见中间件：日志、CORS、解析体、限流、鉴权、参数校验、压缩。</li>
+  </ul>
+
+  <h3>统一错误处理</h3>
+  <pre><code>app.post("/chat", async (req, res, next) =&gt; {
+  try {
+    const reply = await callModel(req.body.message);
+    res.json({ reply });
+  } catch (err) {
+    next(err);               // 交给错误处理中间件
+  }
+});
+
+// 错误处理中间件签名固定为 (err, req, res, next)，必须四个参数
+app.use((err, req, res, next) =&gt; {
+  console.error(err);
+  res.status(err.status ?? 500).json({ error: err.message ?? "internal" });
+});</code></pre>
+  <ul>
+    <li>异步路由里抛出的错误要 <code>next(err)</code> 显式转交，否则会落到未处理异常。</li>
+    <li>对外只返回错误信息，堆栈只打在服务端日志。</li>
+  </ul>
+
+  <h3>入参校验与结构约定</h3>
+  <pre><code>import { z } from "zod";
+
+const ChatSchema = z.object({ message: z.string().min(1) });
+
+app.post("/chat", (req, res, next) =&gt; {
+  const parsed = ChatSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: parsed.error.flatten() });
+  }
+  // 用 parsed.data 进入后续逻辑
+});</code></pre>
+
+  <h3>生产实践清单</h3>
+  <table>
+    <tr><th>关注点</th><th>做法</th></tr>
+    <tr><td>配置</td><td>密钥/地址走环境变量，不写死</td></tr>
+    <tr><td>日志</td><td>结构化日志（Pino 等），带请求 ID</td></tr>
+    <tr><td>校验</td><td>入口统一校验，拒绝非法字段</td></tr>
+    <tr><td>限流 / CORS</td><td>防滥用；生产环境不放开 <code>*</code> 跨域</td></tr>
+    <tr><td>缓存</td><td>重复查询结果缓存到内存/外部缓存，减轻下游压力</td></tr>
+    <tr><td>健康检查</td><td>提供 <code>/healthz</code>，供部署与监控探活</td></tr>
+    <tr><td>优雅退出</td><td>收到终止信号后关闭连接、完成在途请求再退出</td></tr>
+  </table>
+
+  <h3>分层与依赖（工程取向）</h3>
+  <ul>
+    <li>路由层只做参数收发与响应；业务逻辑放服务层；数据访问单独一层，便于测试与替换。</li>
+    <li>依赖通过参数注入（DI）而非在模块内直接 new，方便替换数据库/模型客户端做测试。</li>
+  </ul>
+</section>
+
+<section>
+  <h2>技能练习</h2>
+
+  <div class="quiz">
+    <div class="q">Q1. 中间件里处理完自己的逻辑后，把控制权交给下一个中间件要调用？</div>
+    <label><input type="radio" name="q1" data-correct="1">next()</label>
+    <label><input type="radio" name="q1" data-correct="0">res.end()</label>
+    <label><input type="radio" name="q1" data-correct="0">app.next()</label>
+    <div class="feedback"></div>
+  </div>
+
+  <div class="quiz">
+    <div class="q">Q2. 框架里统一兜底所有路由错误，应放在？</div>
+    <label><input type="radio" name="q2" data-correct="1">带 (err, req, res, next) 四参的错误处理中间件</label>
+    <label><input type="radio" name="q2" data-correct="0">每个路由各自 catch 后就不再统一处理</label>
+    <label><input type="radio" name="q2" data-correct="0">浏览器端拦截器</label>
+    <div class="feedback"></div>
+  </div>
+
+  <div class="quiz">
+    <div class="q">Q3. 对请求体做字段与类型校验，推荐做法是？</div>
+    <label><input type="radio" name="q3" data-correct="1">入口用 schema（如 Zod）校验后再进入业务逻辑</label>
+    <label><input type="radio" name="q3" data-correct="0">信任前端传来的所有字段</label>
+    <label><input type="radio" name="q3" data-correct="0">等数据库报错时再处理</label>
+    <div class="feedback"></div>
+  </div>
+
+  <ol>
+    <li>初始化一个 Express 项目（<code>npm init</code> + 安装 express），挂 <code>express.json()</code>。</li>
+    <li>写 <code>GET /healthz</code>、<code>GET /items/:id</code>、<code>POST /items</code> 三个路由，分别用到 query/params/body。</li>
+    <li>加一个日志中间件打印方法与路径；再加一个鉴权中间件保护 <code>/me</code>。</li>
+    <li>接一个错误处理中间件，让 <code>POST</code> 路由在抛错时返回统一 JSON。</li>
+    <li>用 Zod 校验 <code>POST</code> 请求体，非法时返回 400。</li>
+  </ol>
+</section>
+
+<section>
+  <h2>面试题</h2>
+  <details class="recall">
+    <summary>1. 框架相比裸 http 补了哪些能力？</summary>
+    <div class="body">声明式路由、请求体解析、中间件链、统一错误处理，以及可组合的日志、鉴权、校验、限流中间件。</div>
+  </details>
+  <details class="recall">
+    <summary>2. 中间件里怎么把控制权交给下一个？错误处理中间件签名有什么要求？</summary>
+    <div class="body">调用 next() 转交；错误处理中间件固定四参 (err, req, res, next)。</div>
+  </details>
+  <details class="recall">
+    <summary>3. 生产环境入参为什么要统一校验？</summary>
+    <div class="body">在入口用 schema 校验字段与类型，拒绝非法字段再进业务逻辑，避免脏数据传到下游。</div>
+  </details>
+</section>
+
+<section>
+  <h2>一手资源</h2>
+  <p class="src"><a href="https://expressjs.com/en/starter/installing.html">Express 官方文档</a> — 路由、中间件、错误处理与请求/响应 API 以官方为准。</p>
+  <p class="src"><a href="https://fastify.dev/docs/latest/Guides/Getting-Started/">Fastify 官方文档</a> — 高性能框架与内建校验对照参考。</p>
+  <p class="src"><a href="https://zod.dev/">Zod 官方文档</a> — 入参 schema 校验写法。</p>
+</section>
+
+<nav class="links">
+  <a href="../index.html">学科首页</a>
+  <a href="0006-streams-buffer.html">上一课：流与 Buffer</a>
+  <a href="0008-node-engineering.html">下一课：Node 工程化</a>
+  <a href="../reference/术语表.html">术语表</a>
+</nav>
+
+<footer class="ask">有卡点可直接向老师追问。</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta type="lesson" subject="AI 应用开发" seq="23" topic="Linux + Git + Docker 部署规范"
+        objective="用 Git 规范管理代码，写 Dockerfile 把 AI 应用容器化并在干净环境复现运行"
+        mission_link="具备可交付的工程部署能力" est_minutes="15" status="new" record=""
+        created="2026-12-20" cssclass="teach">
+  <title>0023 Linux + Git + Docker 部署规范</title>
+  <link rel="stylesheet" href="../../assets/teach.css">
+  <link rel="stylesheet" href="../../assets/mindmap.css">
+  <script src="../../assets/mindmap-engine.js" defer></script>
+  <script src="../../assets/quiz.js" defer></script>
+</head>
+<body>
+<div class="wrap">
+<header class="lesson-head">
+  <h1>0023 · Linux + Git + Docker 部署规范</h1>
+  <p class="lead">一句话结论：工程规范 = Linux 上跑服务、Git 管版本、Docker 封环境；从代码到容器一条命令能在干净机器复现。</p>
+</header>
+
+<section>
+  <h2>先回忆</h2>
+  <details class="recall">
+    <summary>点开看答案</summary>
+    <div class="body">
+      Dockerfile 关键步骤：选基础镜像 → 装依赖 → 拷代码 → 暴露端口 → 启动命令。用 <code>.dockerignore</code> 排除 <code>node_modules</code>/<code>.venv</code>/<code>.env</code>。环境变量与密钥不写进镜像，运行时注入。
+    </div>
+  </details>
+</section>
+
+<section>
+  <h2>知识</h2>
+
+  <h3>三件套职责</h3>
+  <table>
+    <tr><th>工具</th><th>职责</th><th>规范重点</th></tr>
+    <tr><td>Linux</td><td>服务运行环境</td><td>目录、进程、日志、端口</td></tr>
+    <tr><td>Git</td><td>版本管理</td><td>提交信息、分支、敏感信息隔离</td></tr>
+    <tr><td>Docker</td><td>环境封装与交付</td><td>依赖固化、一致运行、可复现</td></tr>
+  </table>
+
+  <h3>Dockerfile 逐段说明</h3>
+  <pre><code>FROM python:3.12-slim          # 基础镜像：版本固定，slim 体积小
+WORKDIR /app                   # 容器内工作目录
+COPY pyproject.toml uv.lock ./ # 先拷依赖清单，利用层缓存
+RUN pip install uv &amp;&amp; uv sync --no-dev
+COPY . .                       # 再拷业务代码
+ENV PORT=8000
+EXPOSE 8000
+CMD ["uv", "run", "python", "main.py"]</code></pre>
+  <table>
+    <tr><th>指令</th><th>作用</th><th>注意点</th></tr>
+    <tr><td><code>FROM</code></td><td>基础镜像</td><td>锁定版本，避免浮动 latest</td></tr>
+    <tr><td><code>WORKDIR</code></td><td>工作目录</td><td>不存在会自动创建</td></tr>
+    <tr><td><code>COPY</code></td><td>拷文件进镜像</td><td>先拷清单再拷代码，命中缓存</td></tr>
+    <tr><td><code>RUN</code></td><td>构建期执行</td><td>装依赖在这里跑</td></tr>
+    <tr><td><code>ENV</code></td><td>环境变量</td><td>不放密钥</td></tr>
+    <tr><td><code>EXPOSE</code></td><td>声明端口</td><td>不会自动映射，需 <code>-p</code></td></tr>
+    <tr><td><code>CMD</code></td><td>启动命令</td><td>前台运行，容器才不退出</td></tr>
+  </table>
+
+  <h3>.dockerignore 与运行</h3>
+  <pre><code>.venv
+node_modules
+.env
+.git
+__pycache__
+*.log</code></pre>
+  <pre><code>docker build -t ai-app:latest .
+docker run -p 8000:8000 --env-file .env ai-app:latest</code></pre>
+  <ul>
+    <li><code>-p 宿主端口:容器端口</code> 做映射；<code>--env-file</code> 注入运行时配置。</li>
+    <li>日志打到 stdout/stderr，由运行环境采集，不写容器内文件。</li>
+  </ul>
+
+  <h3>Git 规范</h3>
+  <table>
+    <tr><th>项</th><th>做法</th></tr>
+    <tr><td>提交信息</td><td>动宾结构，小步提交，说清改了什么</td></tr>
+    <tr><td>分支</td><td>主干可发布，功能走分支，评审后合并</td></tr>
+    <tr><td>敏感信息</td><td>走环境变量 / 密钥管理，绝不提交 <code>.env</code></td></tr>
+    <tr><td>忽略规则</td><td><code>.gitignore</code> 列依赖、产物、本地配置</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>技能练习</h2>
+
+  <div class="quiz">
+    <div class="q">Q1. 想让外部访问容器内 8000 端口，正确做法是？</div>
+    <label><input type="radio" name="q1" data-correct="0">只在 Dockerfile 写 EXPOSE 8000</label>
+    <label><input type="radio" name="q1" data-correct="1">run 时用 -p 宿主端口:容器端口 映射</label>
+    <label><input type="radio" name="q1" data-correct="0">把端口写进 ENV 即可自动暴露</label>
+    <div class="feedback"></div>
+  </div>
+
+  <div class="quiz">
+    <div class="q">Q2. 为了利用 Docker 层缓存，Dockerfile 里应先拷什么？</div>
+    <label><input type="radio" name="q2" data-correct="0">全部业务代码，再装依赖</label>
+    <label><input type="radio" name="q2" data-correct="1">依赖清单文件，再拷业务代码</label>
+    <label><input type="radio" name="q2" data-correct="0">先后顺序不影响缓存</label>
+    <div class="feedback"></div>
+  </div>
+
+  <ol>
+    <li>给前面任意服务补依赖清单，写对应 Dockerfile。</li>
+    <li>写 <code>.dockerignore</code>，确认 <code>.env</code>、<code>.venv</code> 未被打入。</li>
+    <li><code>docker build</code> 后 <code>docker run -p 端口</code> 跑通，<code>curl</code> 验证响应。</li>
+    <li>用 Git 提交代码，确认 <code>.env</code> 不在版本库内，补一条规范提交信息。</li>
+  </ol>
+</section>
+
+<section>
+  <h2>面试题</h2>
+  <details class="recall">
+    <summary>1. Dockerfile 为什么先拷依赖清单再拷业务代码？</summary>
+    <div class="body">命中层缓存，依赖没变就不重装。</div>
+  </details>
+  <details class="recall">
+    <summary>2. EXPOSE 会不会自动映射端口？</summary>
+    <div class="body">不会；需 run 时 -p 宿主:容器 映射。</div>
+  </details>
+  <details class="recall">
+    <summary>3. 敏感信息怎么进容器？</summary>
+    <div class="body">运行时 --env-file 注入，不写进镜像、不提交 .env；.dockerignore 排除 .venv / node_modules / .env。</div>
+  </details>
+</section>
+
+<section>
+  <h2>一手资源</h2>
+  <p class="src"><a href="https://docs.docker.com/reference/dockerfile/">Docker 官方 Docs · Dockerfile 参考</a> — 指令语义与最佳实践以官方为准。</p>
+</section>
+
+<nav class="links">
+  <a href="../index.html">学科首页</a>
+  <a href="0022-a2-ui-ag-ui-protocol.html">上一课：A2/AG-UI 协议</a>
+  <a href="0024-llm-principles-finetuning.html">下一课：模型原理与微调</a>
+  <a href="../reference/术语表.html">术语表</a>
+</nav>
+
+<footer class="ask">有卡点可直接向老师追问。</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI 应用开发 — 课程</title>
+  <link rel="stylesheet" href="../assets/teach.css">
+</head>
+<body>
+<div class="wrap">
+<header class="lesson-head">
+  <h1>AI 应用开发工程师</h1>
+  <p class="lead">锚定岗位：能独立交付基于大模型的智能问答、内容生成、对话机器人，覆盖提示工程、RAG、Agent、Skill、工作流与容器化部署。</p>
+  <nav class="links">
+    <a href="../index.html">← 站点首页</a>
+    <a href="MISSION.md">学习目标</a>
+    <a href="RESOURCES.md">资源清单</a>
+    <a href="reference/术语表.html">术语表</a>
+  </nav>
+</header>
+
+<section>
+  <h2>课程清单</h2>
+
+  <h3>Node 基础</h3>
+  <table>
+    <tr><th>编号</th><th>课程</th><th>技能</th></tr>
+    <tr><td>0001</td><td><a href="lessons/0001-node-introduction.html">Node 是什么</a></td><td>定位、运行时构成、与浏览器 JS 的异同、适用场景</td></tr>
+    <tr><td>0002</td><td><a href="lessons/0002-js-foundations.html">JavaScript 语言地基</a></td><td>类型、作用域/闭包、现代语法、对象数组方法、Promise/Async-Await</td></tr>
+    <tr><td>0003</td><td><a href="lessons/0003-module-system.html">模块系统</a></td><td>ESM / CommonJS、package.json 类型、导入导出与解析规则</td></tr>
+    <tr><td>0004</td><td><a href="lessons/0004-event-loop-async.html">事件循环与异步</a></td><td>单线程模型、循环阶段、宏/微任务、阻塞陷阱与线程池</td></tr>
+    <tr><td>0005</td><td><a href="lessons/0005-core-builtin-modules.html">内置核心模块</a></td><td>fs / path / os / url / events / process / crypto / util</td></tr>
+    <tr><td>0006</td><td><a href="lessons/0006-streams-buffer.html">流与 Buffer</a></td><td>字节容器、四类流、管道与背压、流式读取与转发</td></tr>
+    <tr><td>0007</td><td><a href="lessons/0007-backend-frameworks.html">Node 后端框架</a></td><td>Express / Fastify、路由、中间件、错误处理、校验与生产实践</td></tr>
+    <tr><td>0008</td><td><a href="lessons/0008-node-engineering.html">Node 工程化</a></td><td>package.json、依赖锁定、脚本、配置隔离、测试与目录结构</td></tr>
+    <tr><td>0009</td><td><a href="lessons/0009-node-http-minimal-service.html">Node 最小 HTTP 服务</a></td><td>原生模块起 JSON 服务，读写请求体、按路由分发</td></tr>
+    <tr><td>0010</td><td><a href="lessons/0010-node-async-llm-call.html">Node 异步调模型</a></td><td>全局 fetch 并发 + 流式 SSE + 超时兜底</td></tr>
+  </table>
+
+  <h3>Python 基础</h3>
+  <table>
+    <tr><th>编号</th><th>课程</th><th>技能</th></tr>
+    <tr><td>0011</td><td><a href="lessons/0011-python-foundations.html">Python 环境与语法地基</a></td><td>解释器/环境、类型集合、控制流、函数、推导式、异常、类</td></tr>
+    <tr><td>0012</td><td><a href="lessons/0012-python-asyncio.html">asyncio 异步</a></td><td>协程、事件循环、gather/wait、超时取消与阻塞边界</td></tr>
+    <tr><td>0013</td><td><a href="lessons/0013-python-stdlib-data-structures.html">标准库与数据结构</a></td><td>collections、json、pathlib、datetime、functools/itertools、hashlib</td></tr>
+    <tr><td>0014</td><td><a href="lessons/0014-python-uv-engineering.html">uv 工程化</a></td><td>隔离环境、依赖锁定、脚本、配置隔离、测试与目录结构</td></tr>
+    <tr><td>0015</td><td><a href="lessons/0015-python-async-llm-call.html">Python 异步调模型</a></td><td>httpx 并发 + 流式 SSE + 错误超时兜底</td></tr>
+  </table>
+
+  <h3>AI 应用实战</h3>
+  <table>
+    <tr><th>编号</th><th>课程</th><th>技能</th></tr>
+    <tr><td>0016</td><td><a href="lessons/0016-prompt-engineering.html">提示工程</a></td><td>结构化 JSON 输出，字段校验与容错解析</td></tr>
+    <tr><td>0017</td><td><a href="lessons/0017-rag-minimal-loop.html">RAG 最小闭环</a></td><td>切分 → 向量化 → 检索 → 拼上下文 → 受控生成</td></tr>
+    <tr><td>0018</td><td><a href="lessons/0018-vector-db-qdrant.html">向量数据库 Qdrant</a></td><td>建 collection、写入向量与 payload、相似度检索过滤</td></tr>
+    <tr><td>0019</td><td><a href="lessons/0019-skill-tool-wrapper.html">Skill 工具封装</a></td><td>函数签名描述 + 执行 + 结果回喂</td></tr>
+    <tr><td>0020</td><td><a href="lessons/0020-agent-react-loop.html">Agent ReAct 循环</a></td><td>多步工具调用，控步数、管上下文、记录轨迹</td></tr>
+    <tr><td>0021</td><td><a href="lessons/0021-harness-memory-design.html">Harness 与记忆设计</a></td><td>上下文 / 外部 / 结构化记忆取舍</td></tr>
+    <tr><td>0022</td><td><a href="lessons/0022-a2-ui-ag-ui-protocol.html">A2-UI / AG-UI 协议</a></td><td>事件报文模型，SSE / WebSocket 选型</td></tr>
+    <tr><td>0023</td><td><a href="lessons/0023-linux-git-docker-deploy.html">Linux / Git / Docker 部署</a></td><td>规范管理代码，容器化在干净环境复现</td></tr>
+    <tr><td>0024</td><td><a href="lessons/0024-llm-principles-finetuning.html">模型原理与微调</a></td><td>Prompt / RAG / 工具 / 微调手段选型</td></tr>
+    <tr><td>0025</td><td><a href="lessons/0025-workflow-orchestration.html">工作流编排</a></td><td>DAG 节点、分支、状态与质量回退</td></tr>
+  </table>
+</section>
+
+<footer class="ask">有卡点可直接向老师追问。</footer>
+</div>
+</body>
+</html>
