@@ -39,3 +39,12 @@
 - `reference/词汇索引.html`：5567 词条按字母 + 课号反查（全量生成后再做）。
 - 音频包验证后决定是否挂跟读入口。
 - 学习记录：按句登记 `next_review`，站点首页汇总今日到期。
+
+## 反馈与复习（v1，2026-12-21）
+
+- 课程页底部「学完打个分」：会了 / 有点糊 / 忘了 → `assets/review.js` 写 Supabase `review_logs`。
+- 阶梯 `[1,3,7,15,30]`：会了升一级（封顶 30 天），有点糊降一级，忘了回 1 天。
+- 身份用「学习码」存 `localStorage.teach.profile`，多端输同一个即同步；无登录体系。
+- 建表：`scripts/supabase-schema.sql`（含 RLS，anon 可读写）；连接信息填 `assets/config.js`。
+- 首页 / 学科首页的「今日到期」直接查 `next_review <= today`，按学科前缀过滤。
+- 已知取舍：RLS 对 anon 全开，拿到 anon key 的人能读到学习进度（无隐私内容）；要隔离需改用 Supabase Auth。

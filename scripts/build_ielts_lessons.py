@@ -291,11 +291,29 @@ def head(num: int, seq: int, title: str, topic: str, objective: str, minutes: in
   <link rel="stylesheet" href="../../assets/mindmap.css">
   <script src="../../assets/mindmap-engine.js" defer></script>
   <script src="../../assets/quiz.js" defer></script>
+  <script src="../../assets/config.js"></script>
+  <script src="../../assets/review.js" defer></script>
 </head>
 <body>
 <div class="wrap">
 <header class="lesson-head">
   <h1>{seq:04d} · Sentence {num:02d} · {e(title)}</h1>
+"""
+
+
+def review_block(num: int, kind: str) -> str:
+    """学完自评：写入复习队列（assets/review.js）。
+    lesson_id 用站点根相对路径，学科首页按 `subject/` 前缀截断成相对链接。"""
+    a, b = lesson_files(num)
+    fn = a if kind == "sentence" else b
+    label = "原句与核心词" if kind == "sentence" else "主题词群"
+    title = f"Sentence {num:02d} · {label}"
+    return f"""
+<section class="review" data-lesson="ielts-100-sentences/lessons/{fn}"
+         data-subject="雅思百句" data-title="{e(title)}">
+  <h2>学完打个分</h2>
+  <p class="ipa">会了 / 有点糊 / 忘了：点一下进复习队列，按 1 / 3 / 7 / 15 / 30 天排下次。</p>
+</section>
 """
 
 
@@ -389,6 +407,7 @@ def build_sentence_lesson(lesson: dict, seq: int, prev_href: str, next_href: str
                  if prev_href != "../index.html" else "")
     dic = ("https://dictionary.cambridge.org/dictionary/english/"
            + w0["word"].replace(" ", "-").lower())
+    out.append(review_block(num, "sentence"))
     out.append(f"""
 <section>
   <h2>一手资源</h2>
@@ -480,6 +499,7 @@ def build_theme_lesson(lesson: dict, seq: int, prev_href: str, next_href: str) -
     dw = groups[0]["words"][0]
     dic = ("https://dictionary.cambridge.org/dictionary/english/"
            + dw["word"].replace(" ", "-").lower())
+    out.append(review_block(num, "theme"))
     out.append(f"""
 <section>
   <h2>一手资源</h2>
@@ -531,6 +551,8 @@ def build_index(data: list[dict], built: set[int]) -> str:
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>雅思百句 — 课程</title>
   <link rel="stylesheet" href="../assets/teach.css">
+  <script src="../assets/config.js"></script>
+  <script src="../assets/review.js" defer></script>
 </head>
 <body>
 <div class="wrap">
@@ -552,6 +574,11 @@ def build_index(data: list[dict], built: set[int]) -> str:
     <tr><td>B · 主题词群</td><td>按主题分组的 20–100 个词 + 配图 + 词根搭配</td><td>按主题回想，不按字母表硬背</td></tr>
   </table>
   <p>进度：<b>{len(built)} / {len(data)}</b> 句已生成（{len(built) * 2} 课）。学完一句就在学习记录里登记，复习按 1 / 3 / 7 / 15 / 30 天走。</p>
+</section>
+
+<section data-due data-subject="ielts-100-sentences">
+  <h2>今日到期</h2>
+  <p class="ipa">读取中…</p>
 </section>
 
 <section>

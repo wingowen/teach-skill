@@ -165,3 +165,19 @@ footer.ask { margin-top: 2rem; color: var(--soft); font-size: .9rem; }
   .quiz label { border-color: #ccc; }
   details.recall .body { display: block !important; }
 }
+
+/* 学完自评（assets/review.js） */
+.review-buttons { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 6px; }
+.review-btn, .review-link {
+  font: inherit; padding: 6px 14px; border: 1px solid #bfc7d4; border-radius: 6px;
+  background: #fff; color: #2d3a4d; cursor: pointer;
+}
+.review-btn:hover { border-color: #5b7bb5; }
+.review-btn.active { background: #2d3a4d; color: #fff; border-color: #2d3a4d; }
+.review-link { padding: 2px 8px; font-size: 13px; margin-left: 8px; }
+.review-status, .review-feedback { font-size: 14px; color: #55637a; margin: 4px 0; }
+.review-feedback { min-height: 1.2em; }
+.profile-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.profile-input {
+  font: inherit; padding: 6px 10px; border: 1px solid #bfc7d4; border-radius: 6px; min-width: 10em;
+}
