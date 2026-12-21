@@ -55,20 +55,55 @@
     <li>本次项目约定：统一 ESM，<code>package.json</code> 设 <code>type: "module"</code>。</li>
   </ul>
 
-  <h3>ESM 导入与导出</h3>
-  <pre><code>// utils.mjs —— 具名导出
+  <h3>具名导出 vs 默认导出</h3>
+  <p>ESM 导出分两种：<b>具名导出（named）</b>按名字暴露，<b>默认导出（default）</b>是模块的主入口。二者最大的区别在「导入时要不要大括号」。</p>
+
+  <table>
+    <tr><th>维度</th><th>具名导出 named</th><th>默认导出 default</th></tr>
+    <tr><td>语法</td><td><code>export function/const …</code></td><td><code>export default …</code></td></tr>
+    <tr><td>数量</td><td>一个模块可有多个</td><td>一个模块<b>仅一个</b></td></tr>
+    <tr><td>导入写法</td><td><code>import { x } from</code>，名字须与导出一致</td><td><code>import x from</code>，导入名字自取</td></tr>
+    <tr><td>改名</td><td><code>import { x as y } from</code></td><td>导入时直接另取名即可</td></tr>
+    <tr><td>命名空间导入</td><td>属性访问 <code>ns.x</code></td><td>属性访问 <code>ns.default</code></td></tr>
+    <tr><td>典型用途</td><td>一个模块暴露多个工具 / 值</td><td>一个模块只暴露主入口</td></tr>
+  </table>
+
+  <pre><code>// utils.mjs
+// 具名导出：可以有多个
 export function sum(a, b) { return a + b; }
 export const VERSION = "1.0.0";
 
-// 也可先定义后集中导出
-export default { name: "default-export" };
+// 默认导出：每个模块只能有一个；后面跟表达式，不能接 const/let 声明
+const config = { port: 3000 };
+export default config;</code></pre>
 
-// app.mjs —— 导入
-import { sum, VERSION } from "./utils.mjs";   // 具名
-import config from "./utils.mjs";              // 默认导出
-import * as utils from "./utils.mjs";          // 整模块命名空间
-import http from "node:http";                 // 内置模块
-import express from "express";                // 第三方包（node_modules）</code></pre>
+  <pre><code>// app.mjs
+import config, { sum, VERSION } from "./utils.mjs"; // 默认在前，具名放大括号
+import * as utils from "./utils.mjs";              // 命名空间整体导入
+
+console.log(sum(1, 2));      // 具名导入
+console.log(config);         // 默认导入
+console.log(utils.VERSION);  // 命名空间取具名
+console.log(utils.default);  // 命名空间取默认</code></pre>
+
+  <h4>易错坑</h4>
+  <ul>
+    <li><b>具名导出不能去掉大括号</b>：下面会被当成默认导入，找不到 <code>sum</code>：
+      <pre><code>// ❌ 错误
+import sum from "./utils.mjs";</code></pre>
+    </li>
+    <li><b>默认导出不能加大括号</b>：下面去找名为 <code>config</code> 的具名导出，找不到：
+      <pre><code>// ❌ 错误
+import { config } from "./utils.mjs";</code></pre>
+    </li>
+  </ul>
+
+  <h4>本质与实践边界</h4>
+  <ul>
+    <li>默认导出只是一个键名固定为 <code>default</code> 的特殊具名导出；<code>import * as ns</code> 时它落在 <code>ns.default</code>。</li>
+    <li>一个模块可以同时混用具名与默认；但现代 ESM 实践更倾向<b>纯具名导出</b>：导入名稳定、利于静态分析与 Tree Shaking；默认导入的名字容易在各调用方之间漂移。</li>
+    <li><code>export default</code> 后只能跟表达式、函数声明、类声明；写成 <code>export default const x = 1</code> 是语法错误，要先定义再 <code>export default x</code>。</li>
+  </ul>
 
   <h3>CommonJS 写法（读旧代码用）</h3>
   <pre><code>// utils.cjs
@@ -144,6 +179,18 @@ const dataDir = join(__dirname, "data");</code></pre>
     <details class="quiz-answer">
       <summary>参考答案</summary>
       <div>首次加载后缓存，后续导入拿到同一实例</div>
+    </details>
+  </div>
+
+  <div class="quiz">
+    <div class="q">Q4. 模块内写了 <code>export function search(){}</code>，正确的导入是？</div>
+    <label><input type="radio" name="q4" data-correct="0">import search from "./m.mjs"</label>
+    <label><input type="radio" name="q4" data-correct="1">import { search } from "./m.mjs"</label>
+    <label><input type="radio" name="q4" data-correct="0">import * as search from "./m.mjs"</label>
+    <div class="feedback"></div>
+    <details class="quiz-answer">
+      <summary>参考答案</summary>
+      <div>import { search } from "./m.mjs"（具名导入必须带大括号）</div>
     </details>
   </div>
 
