@@ -56,7 +56,7 @@ teach-skill/
 |---|---|---|
 | 学科目录 | 小写 slug，`-` 连接，纯 ASCII | `ai-app-dev` |
 | 学科中文名 | 写在页面 `<title>` 与页眉，不放目录名 | `AI 应用开发` |
-| lesson | `NNNN-<dash-case>.html`，学科内从 0001 递增 | `0001-node-http-minimal-service.html` |
+| lesson | `NNNN-<dash-case>.html`，学科内从 0001 递增 | `0002-js-foundations.html` |
 | learning-record | `NNNN-<dash-case>.html`，跨学科顺序编号 | `0001-rag-vs-finetune.html` |
 | reference | 可读名，一主题一文件 | `术语表.html` |
 | 导航页 | 顶层与学科各一个 `index.html` | `index.html` |
