@@ -126,6 +126,10 @@ task.cancel()                                   # 主动取消</code></pre>
     <label><input type="radio" name="q1" data-correct="1">asyncio.gather 包两个协程</label>
     <label><input type="radio" name="q1" data-correct="0">在一个协程里顺序 sleep 两次</label>
     <div class="feedback"></div>
+    <details class="quiz-answer">
+      <summary>参考答案</summary>
+      <div>asyncio.gather 包两个协程</div>
+    </details>
   </div>
 
   <div class="quiz">
@@ -134,6 +138,10 @@ task.cancel()                                   # 主动取消</code></pre>
     <label><input type="radio" name="q2" data-correct="0">自动切到新线程并发执行</label>
     <label><input type="radio" name="q2" data-correct="0">被 asyncio 自动异步化，无影响</label>
     <div class="feedback"></div>
+    <details class="quiz-answer">
+      <summary>参考答案</summary>
+      <div>事件循环被卡住，其他协程等待</div>
+    </details>
   </div>
 
   <div class="quiz">
@@ -142,6 +150,10 @@ task.cancel()                                   # 主动取消</code></pre>
     <label><input type="radio" name="q3" data-correct="0">直接在协程里同步跑完</label>
     <label><input type="radio" name="q3" data-correct="0">加 await 关键字即可异步</label>
     <div class="feedback"></div>
+    <details class="quiz-answer">
+      <summary>参考答案</summary>
+      <div>用 asyncio.to_thread 或进程池分流</div>
+    </details>
   </div>
 
   <ol>

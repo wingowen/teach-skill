@@ -92,6 +92,10 @@ def validate(obj: dict) -&gt; dict:
     <label><input type="radio" name="q1" data-correct="0">都放 user，跟随对话即可</label>
     <label><input type="radio" name="q1" data-correct="0">规则放 user，输入放 system</label>
     <div class="feedback"></div>
+    <details class="quiz-answer">
+      <summary>参考答案</summary>
+      <div>规则放 system，本轮输入放 user</div>
+    </details>
   </div>
 
   <div class="quiz">
@@ -100,6 +104,10 @@ def validate(obj: dict) -&gt; dict:
     <label><input type="radio" name="q2" data-correct="1">先直解，失败再截取首个 { 到末个 } 并校验字段</label>
     <label><input type="radio" name="q2" data-correct="0">一旦非纯 JSON 就放弃整次回答</label>
     <div class="feedback"></div>
+    <details class="quiz-answer">
+      <summary>参考答案</summary>
+      <div>先直解，失败再截取首个 { 到末个 } 并校验字段</div>
+    </details>
   </div>
 
   <ol>

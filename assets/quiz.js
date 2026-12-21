@@ -1,6 +1,6 @@
 /* quiz.js — 跨课复用测验组件
-   用法：在 .quiz 内放 .q 题目，每个选项 <label><input type="radio" data-correct="1|0"
-   data-explain="可选解析">…</label>，底部 .feedback 显示反馈与参考答案。 */
+   用法：在 .quiz 内放 .q 题目，每个选项 <label><input type="radio" data-correct="1|0">…</label>，
+   底部 .feedback 给即时对错反馈；参考答案由下方 .quiz-answer 折叠块静态展示。 */
 
 document.addEventListener("DOMContentLoaded", () => {
   document.querySelectorAll(".quiz").forEach((quiz) => {
@@ -12,15 +12,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const chosen = quiz.querySelector("input[type=radio]:checked");
         if (!chosen || !feedback) return;
         const ok = chosen.dataset.correct === "1";
-
-        const correct = quiz.querySelector('input[data-correct="1"]');
-        const answerText = correct ? correct.closest("label").textContent.trim() : "";
-        const explain = correct && correct.dataset.explain;
-
-        let msg = ok ? "✓ 正确。" : "✗ 正确答案：" + answerText;
-        if (explain) msg += "\n解析：" + explain;
-
-        feedback.textContent = msg;
+        feedback.textContent = ok ? "✓ 正确。" : "✗ 再想想，参考答案见下方折叠。";
         feedback.className = "feedback " + (ok ? "ok" : "no");
 
         quiz.querySelectorAll("label").forEach((lab) => {

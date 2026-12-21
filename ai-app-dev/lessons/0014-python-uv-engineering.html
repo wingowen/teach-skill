@@ -157,6 +157,10 @@ def test_add():
     <label><input type="radio" name="q1" data-correct="0">.venv 目录本身</label>
     <label><input type="radio" name="q1" data-correct="0">README 里的版本说明</label>
     <div class="feedback"></div>
+    <details class="quiz-answer">
+      <summary>参考答案</summary>
+      <div>uv.lock</div>
+    </details>
   </div>
 
   <div class="quiz">
@@ -165,6 +169,10 @@ def test_add():
     <label><input type="radio" name="q2" data-correct="0">主 dependencies</label>
     <label><input type="radio" name="q2" data-correct="0">全局解释器装一份</label>
     <div class="feedback"></div>
+    <details class="quiz-answer">
+      <summary>参考答案</summary>
+      <div>开发依赖组（uv add --dev）</div>
+    </details>
   </div>
 
   <div class="quiz">
@@ -173,6 +181,10 @@ def test_add():
     <label><input type="radio" name="q3" data-correct="0">全局 python app.py</label>
     <label><input type="radio" name="q3" data-correct="0">不激活环境直接 pip 跑</label>
     <div class="feedback"></div>
+    <details class="quiz-answer">
+      <summary>参考答案</summary>
+      <div>uv run python app.py</div>
+    </details>
   </div>
 
   <ol>
