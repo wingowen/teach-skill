@@ -10,6 +10,8 @@
   const LADDER = [1, 3, 7, 15, 30];
   const PROFILE_KEY = "teach.profile";
   const LABEL = { good: "会了", fuzzy: "有点糊", forgot: "忘了" };
+  // 该 Supabase 项目放了多个站点，表名带本项目前缀
+  const TABLE = "teach_skill_review_logs";
 
   const sbReady = () => Boolean(CFG.url && CFG.anonKey);
   const api = (path) => `${CFG.url.replace(/\/$/, "")}/rest/v1/${path}`;
@@ -47,7 +49,7 @@
   }
 
   async function fetchRow(profile, lessonId) {
-    const q = `review_logs?select=*&profile=eq.${encodeURIComponent(profile)}&lesson_id=eq.${encodeURIComponent(lessonId)}`;
+    const q = `${TABLE}?select=*&profile=eq.${encodeURIComponent(profile)}&lesson_id=eq.${encodeURIComponent(lessonId)}`;
     const res = await fetch(api(q), { headers: headers() });
     if (!res.ok) throw new Error(`读取失败 ${res.status}`);
     const rows = await res.json();
@@ -55,7 +57,7 @@
   }
 
   async function saveRow(row) {
-    const res = await fetch(api("review_logs?on_conflict=profile,lesson_id"), {
+    const res = await fetch(api(`${TABLE}?on_conflict=profile,lesson_id`), {
       method: "POST",
       headers: headers({ Prefer: "resolution=merge-duplicates,return=representation" }),
       body: JSON.stringify(row),
@@ -201,7 +203,7 @@
     const prefix = section.dataset.subject ? `${section.dataset.subject}/` : "";
     try {
       const res = await fetch(
-        api(`review_logs?select=*&profile=eq.${encodeURIComponent(profile)}&next_review=lte.${today()}&order=next_review.asc&limit=50`),
+        api(`${TABLE}?select=*&profile=eq.${encodeURIComponent(profile)}&next_review=lte.${today()}&order=next_review.asc&limit=50`),
         { headers: headers() },
       );
       if (!res.ok) throw new Error(`读取失败 ${res.status}`);

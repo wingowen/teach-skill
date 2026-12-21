@@ -42,7 +42,7 @@
 
 ## 反馈与复习（v1，2026-12-21）
 
-- 课程页底部「学完打个分」：会了 / 有点糊 / 忘了 → `assets/review.js` 写 Supabase `review_logs`。
+- 课程页底部「学完打个分」：会了 / 有点糊 / 忘了 → `assets/review.js` 写 Supabase `teach_skill_review_logs`。
 - 阶梯 `[1,3,7,15,30]`：会了升一级（封顶 30 天），有点糊降一级，忘了回 1 天。
 - 身份用「学习码」存 `localStorage.teach.profile`，多端输同一个即同步；无登录体系。
 - 建表：`scripts/supabase-schema.sql`（含 RLS，anon 可读写）；连接信息填 `assets/config.js`。

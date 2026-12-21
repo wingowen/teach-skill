@@ -1,7 +1,7 @@
 -- 学习记录表：一节课一行，按「学习码 + 课程路径」做主键
 -- 在 Supabase Dashboard → SQL Editor 里整段执行一次即可。
 
-create table if not exists public.review_logs (
+create table if not exists public.teach_skill_review_logs (
   profile       text        not null,          -- 学习码，自己定，多端输入同一个就同步
   lesson_id     text        not null,          -- 例 ielts-100-sentences/lessons/0001-s01-sentence.html
   subject       text        not null,          -- 显示用学科名，例 雅思百句
@@ -15,20 +15,20 @@ create table if not exists public.review_logs (
   primary key (profile, lesson_id)
 );
 
-create index if not exists review_logs_due_idx
-  on public.review_logs (profile, next_review);
+create index if not exists teach_skill_review_logs_due_idx
+  on public.teach_skill_review_logs (profile, next_review);
 
-alter table public.review_logs enable row level security;
+alter table public.teach_skill_review_logs enable row level security;
 
 -- anon 角色可直接读写（站点没有登录体系；数据只是学习进度，不含隐私内容）
-drop policy if exists "review_logs anon select" on public.review_logs;
-create policy "review_logs anon select" on public.review_logs
+drop policy if exists "teach_skill_review_logs anon select" on public.teach_skill_review_logs;
+create policy "teach_skill_review_logs anon select" on public.teach_skill_review_logs
   for select to anon using (true);
 
-drop policy if exists "review_logs anon insert" on public.review_logs;
-create policy "review_logs anon insert" on public.review_logs
+drop policy if exists "teach_skill_review_logs anon insert" on public.teach_skill_review_logs;
+create policy "teach_skill_review_logs anon insert" on public.teach_skill_review_logs
   for insert to anon with check (true);
 
-drop policy if exists "review_logs anon update" on public.review_logs;
-create policy "review_logs anon update" on public.review_logs
+drop policy if exists "teach_skill_review_logs anon update" on public.teach_skill_review_logs;
+create policy "teach_skill_review_logs anon update" on public.teach_skill_review_logs
   for update to anon using (true) with check (true);
