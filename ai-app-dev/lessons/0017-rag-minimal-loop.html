@@ -120,6 +120,31 @@ def search(query_vec, docs, k=3):
     <li>拼 Prompt 调模型回答，检查是否守住「只依据资料」。</li>
     <li>问一条资料里没有的问题，观察模型是否回「不知道」。</li>
   </ol>
+
+  <details class="practice-answer">
+    <summary>参考实现</summary>
+    <div class="step"><b>1. 准备文本</b>：3 段不同主题（如缓存、向量库、工具调用）存为字符串。</div>
+    <div class="step"><b>2. 切分 + 固定哈希向量（先跑通结构）</b>：</div>
+    <pre><code>def tokenize(text: str) -> list[str]:
+    return re.findall(r"\w+", text.lower())
+
+def hash_vec(tokens: list[str], dim: int = 8) -> list[float]:
+    vec = [0.0] * dim
+    for t in tokens:
+        vec[hash(t) % dim] += 1
+    return vec</code></pre>
+    <div class="step"><b>3. 余弦相似度检索</b>：</div>
+    <pre><code>import math
+def cosine(a, b):
+    dot = sum(x * y for x, y in zip(a, b))
+    na = math.sqrt(sum(x * x for x in a))
+    nb = math.sqrt(sum(y * y for y in b))
+    return dot / (na * nb) if na and nb else 0.0
+
+hits = sorted(chunks, key=lambda c: cosine(qv, hash_vec(c)), reverse=True)[:3]</code></pre>
+    <div class="step"><b>4. 拼 Prompt 回答</b>：把命中切片塞进上下文，要求「只依据资料回答，资料不足就说不知道」。</div>
+    <div class="step"><b>5. 反事实提问</b>：问资料里没有的问题，观察模型是否回「不知道」；若仍编造，说明约束不够或检索漂移。</div>
+  </details>
 </section>
 
 <section>

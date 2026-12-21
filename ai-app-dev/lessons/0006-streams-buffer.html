@@ -144,6 +144,24 @@ res.end();</code></pre>
     <li>用 <code>createReadStream</code> + <code>pipe</code> 把一个本地文件复制到新文件。</li>
     <li>对一个可读流用 <code>for await (const chunk of ...)</code> 逐块统计收到的字节总数。</li>
   </ol>
+
+  <details class="practice-answer">
+    <summary>参考实现</summary>
+    <div class="step"><b>1. 中文字节数 vs 字符数</b>：</div>
+    <pre><code>const buf = Buffer.from("你好世界");
+console.log(buf.length);        // 12（UTF-8 中文 3 字节/字）
+console.log("你好世界".length); // 4（字符数）</code></pre>
+    <div class="step"><b>2. pipe 复制文件</b>：</div>
+    <pre><code>import { createReadStream, createWriteStream } from "node:fs";
+createReadStream("src.txt").pipe(createWriteStream("copy.txt"));</code></pre>
+    <div class="step"><b>3. for await 逐块统计字节</b>：</div>
+    <pre><code>import { createReadStream } from "node:fs";
+let total = 0;
+for await (const chunk of createReadStream("src.txt")) {
+  total += chunk.length;
+}
+console.log("总字节:", total);</code></pre>
+  </details>
 </section>
 
 <section>

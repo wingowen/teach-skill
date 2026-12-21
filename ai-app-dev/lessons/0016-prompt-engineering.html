@@ -47,6 +47,12 @@
     <li><strong>模型层</strong>：请求带 <code>response_format: {"type": "json_object"}</code>，要求只吐 JSON。</li>
     <li><strong>Prompt 层</strong>：写清字段名、类型、取值范围，必要时给字段说明。</li>
   </ol>
+
+  <details class="practice-answer">
+    <summary>参考思路</summary>
+    <div class="step"><b>1. 模型层</b>：请求体带 <code>response_format: {"type": "json_object"}</code>，约束模型只吐 JSON。</div>
+    <div class="step"><b>2. Prompt 层</b>：在系统提示里写清字段名、类型、取值范围；枚举值给三选一并说明默认；字段含义一句话解释。</div>
+  </details>
   <pre><code>{
   "summary": "string",
   "sentiment": "positive | neutral | negative",
@@ -116,6 +122,27 @@ def validate(obj: dict) -&gt; dict:
     <li>写 <code>parse_json</code> + <code>validate</code>，喂一条带说明文字的 JSON，验证容错能提取。</li>
     <li>给一条离题输入（空白、纯代码），观察模型是否守住约束，记录哪里失守。</li>
   </ol>
+
+  <details class="practice-answer">
+    <summary>参考实现</summary>
+    <div class="step"><b>1. 目标 Prompt 设计</b>：</div>
+    <pre><code>系统：你是新闻分析器。输入一段新闻，只输出 JSON：
+{ "summary": string, "sentiment": "positive"|"neutral"|"negative", "topics": string[] }
+summary 不超过 50 字；topics 为标签数组。</code></pre>
+    <div class="step"><b>2. 跑 5 条校验</b>：逐条核对字段齐全、类型正确；缺字段/类型错即记为失守。</div>
+    <div class="step"><b>3. parse + validate 容错</b>：</div>
+    <pre><code>import json, re
+
+def parse_json(text: str) -> dict:
+    m = re.search(r"\{.*\}", text, re.S)
+    return json.loads(m.group(0)) if m else {}
+
+def validate(obj: dict) -> bool:
+    return (isinstance(obj.get("summary"), str)
+            and obj.get("sentiment") in {"positive", "neutral", "negative"}
+            and isinstance(obj.get("topics"), list))</code></pre>
+    <div class="step"><b>4. 离题输入观察</b>：空白、纯代码、无关请求下，记录模型在哪一步失守（继续输出 JSON / 拒绝约束 / 编造字段），据此补约束。</div>
+  </details>
 </section>
 
 <section>

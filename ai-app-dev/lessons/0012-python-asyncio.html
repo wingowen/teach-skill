@@ -162,6 +162,47 @@ task.cancel()                                   # 主动取消</code></pre>
     <li>给一个模拟调用套 <code>asyncio.timeout</code>，触发超时并捕获 <code>TimeoutError</code>。</li>
     <li>找一处同步阻塞调用，改成 <code>asyncio.to_thread</code> 包装。</li>
   </ol>
+
+  <details class="practice-answer">
+    <summary>参考实现</summary>
+    <div class="step"><b>1. 串行 vs gather 计时</b>：</div>
+    <pre><code>import asyncio, time
+
+async def say_after(delay: float, word: str):
+    await asyncio.sleep(delay)
+    return word
+
+async def main():
+    t = time.perf_counter()
+    # 串行：两条顺序 await
+    a = await say_after(1, "a")
+    b = await say_after(1, "b")
+    print("串行", time.perf_counter() - t, a, b)
+
+    t = time.perf_counter()
+    # 并发：gather 同时发出
+    res = await asyncio.gather(say_after(1, "a"), say_after(1, "b"))
+    print("并发", time.perf_counter() - t, res)
+asyncio.run(main())</code></pre>
+    <div class="step"><b>2. Semaphore 限流</b>：</div>
+    <pre><code>sem = asyncio.Semaphore(3)
+
+async def task(i: int):
+    async with sem:
+        print("进入", i)
+        await asyncio.sleep(1)
+
+await asyncio.gather(*(task(i) for i in range(6)))</code></pre>
+    <div class="step"><b>3. 超时兜底</b>：</div>
+    <pre><code>try:
+    async with asyncio.timeout(0.5):
+        await say_after(1, "慢")
+except TimeoutError:
+    print("超时")</code></pre>
+    <div class="step"><b>4. 同步阻塞改 to_thread</b>：</div>
+    <pre><code># 同步阻塞调用（如 CPU 重算/旧库）放到线程，不堵事件循环
+result = await asyncio.to_thread(blocking_compute, payload)</code></pre>
+  </details>
 </section>
 
 <section>

@@ -168,6 +168,32 @@ os.EOL;                // 系统换行符</code></pre>
     <li>建一个 <code>EventEmitter</code>，订阅 <code>message</code> 事件并在别处 <code>emit</code> 一条消息。</li>
     <li>用 <code>crypto.randomUUID()</code> 生成一条记录 ID，用 <code>createHash("sha256")</code> 算摘要。</li>
   </ol>
+
+  <details class="practice-answer">
+    <summary>参考实现</summary>
+    <div class="step"><b>1. 读 JSON 配置，缺字段给默认值</b>：</div>
+    <pre><code>import { readFile } from "node:fs/promises";
+const raw = await readFile("config.json", "utf8");
+const cfg = JSON.parse(raw);
+const port = cfg.port ?? 3000;
+const name = cfg.name ?? "app";
+console.log(port, name);</code></pre>
+    <div class="step"><b>2. path 拼接与解析</b>：</div>
+    <pre><code>import { join, basename, extname } from "node:path";
+const file = join("logs", "server.log");
+console.log(file, basename(file), extname(file));
+// logs/server.log  server.log  .log</code></pre>
+    <div class="step"><b>3. EventEmitter</b>：</div>
+    <pre><code>import { EventEmitter } from "node:events";
+const bus = new EventEmitter();
+bus.on("message", (msg) => console.log("收到:", msg));
+bus.emit("message", "hello");</code></pre>
+    <div class="step"><b>4. 生成 ID 与摘要</b>：</div>
+    <pre><code>import { randomUUID, createHash } from "node:crypto";
+const id = randomUUID();
+const digest = createHash("sha256").update("record-body").digest("hex");
+console.log(id, digest);</code></pre>
+  </details>
 </section>
 
 <section>

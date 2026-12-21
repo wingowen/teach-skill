@@ -117,6 +117,33 @@ docker run -p 8000:8000 --env-file .env ai-app:latest</code></pre>
     <li><code>docker build</code> 后 <code>docker run -p 端口</code> 跑通，<code>curl</code> 验证响应。</li>
     <li>用 Git 提交代码，确认 <code>.env</code> 不在版本库内，补一条规范提交信息。</li>
   </ol>
+
+  <details class="practice-answer">
+    <summary>参考实现</summary>
+    <div class="step"><b>1. 依赖清单与 Dockerfile</b>：</div>
+    <pre><code># Node 示例；Python 换成 python:3.12-slim + uv
+FROM node:20-slim
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --production
+COPY . .
+EXPOSE 3000
+CMD ["npm", "start"]</code></pre>
+    <div class="step"><b>2. .dockerignore</b>：</div>
+    <pre><code>node_modules/
+.env
+.venv/
+.git/
+logs/</code></pre>
+    <div class="step"><b>3. 构建并验证</b>：</div>
+    <pre><code>docker build -t teach-skill .
+docker run -p 3000:3000 teach-skill
+curl http://localhost:3000/healthz</code></pre>
+    <div class="step"><b>4. Git 规范提交</b>：</div>
+    <pre><code>git status            # 确认 .env 未被跟踪
+git add .
+git commit -m "feat: 补服务 Dockerfile 与部署忽略规则"</code></pre>
+  </details>
 </section>
 
 <section>

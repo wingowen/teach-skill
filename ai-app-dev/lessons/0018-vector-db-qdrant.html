@@ -118,6 +118,35 @@ for point in hits.points:
     <li>加 <code>must</code> 过滤，确认其他来源被排除。</li>
     <li>把度量换成 <code>EUCLIDEAN</code>，对比排序变化。</li>
   </ol>
+
+  <details class="practice-answer">
+    <summary>参考实现</summary>
+    <div class="step"><b>1. 环境与依赖</b>：</div>
+    <pre><code>uv venv
+uv pip install qdrant-client</code></pre>
+    <div class="step"><b>2. 建集合并写入</b>：</div>
+    <pre><code>from qdrant_client import QdrantClient
+from qdrant_client.models import Distance, VectorParams
+
+client = QdrantClient(":memory:")
+client.create_collection("notes", vectors_config=VectorParams(size=8, distance=Distance.COSINE))
+
+client.upsert("notes", points=[
+    {"id": i, "vector": vec, "payload": {"src": src, "text": text}}
+    for i, (vec, src, text) in enumerate(records)
+])</code></pre>
+    <div class="step"><b>3. 检索并打印</b>：</div>
+    <pre><code>res = client.query_points("notes", query=qvec, limit=3)
+for p in res.points:
+    print(p.score, p.payload)</code></pre>
+    <div class="step"><b>4. must 过滤</b>：</div>
+    <pre><code>from qdrant_client.models import Filter, FieldCondition, MatchValue
+client.query_points(
+    "notes", query=qvec, limit=3,
+    query_filter=Filter(must=[FieldCondition(key="src", match=MatchValue(value="kb"))]),
+)</code></pre>
+    <div class="step"><b>5. 换 EUCLIDEAN</b>：距离越小越相似，排序方向与 COSINE 相反；对比同一查询的命中顺序变化。</div>
+  </details>
 </section>
 
 <section>

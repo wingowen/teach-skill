@@ -80,6 +80,14 @@
     <li>稳定事实（偏好、身份）→ 结构化存表；原始材料 → 向量检索。</li>
     <li>定淘汰策略：何时覆盖、归档、删除。</li>
   </ol>
+
+  <details class="practice-answer">
+    <summary>参考思路</summary>
+    <div class="step"><b>1. 会话短、窗口够</b>：直接带上下文历史，不引入外部记忆，避免过度设计。</div>
+    <div class="step"><b>2. 长期 / 跨会话 / 多设备</b>：上外部记忆存储，会话结束后落库，下次检索注入。</div>
+    <div class="step"><b>3. 内容分层</b>：稳定事实（偏好、身份）结构化存表；原始材料、长文走向量检索。</div>
+    <div class="step"><b>4. 淘汰策略</b>：定义覆盖（偏好更新）、归档（历史项目）、删除（失效/敏感）的触发条件。</div>
+  </details>
 </section>
 
 <section>
@@ -115,6 +123,20 @@
     <li>写检索逻辑：按当前问题匹配相关记忆，注入 system Prompt。</li>
     <li>给三类需求选记忆策略：单次咨询、长期偏好、跨天项目资料，写明理由。</li>
   </ol>
+
+  <details class="practice-answer">
+    <summary>参考实现</summary>
+    <div class="step"><b>1. 对比两种上下文</b>：同一问题分别用「全量历史」和「最近 3 轮」跑，记录一致性差异与 token 量。</div>
+    <div class="step"><b>2. user_profile 表设计</b>：</div>
+    <pre><code>user_profile:
+  user_id      主键
+  preference   偏好（如语言、风格）
+  taboo        禁忌
+  goal         目标
+  updated_at   更新时间戳</code></pre>
+    <div class="step"><b>3. 检索并注入</b>：按当前问题匹配相关记忆，拼成 system Prompt 的一段；只注入命中项，不全量塞历史。</div>
+    <div class="step"><b>4. 策略选择</b>：单次咨询 → 上下文历史；长期偏好 → 结构化 profile；跨天项目资料 → 向量库；各自写明理由。</div>
+  </details>
 </section>
 
 <section>

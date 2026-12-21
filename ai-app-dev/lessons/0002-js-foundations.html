@@ -412,6 +412,40 @@ main();</code></pre>
     <li>用数组方法把 <code>[{k:"a",n:3},{k:"b",n:5}]</code> 映射成名字数组并按 <code>n</code> 求和。</li>
     <li>写 <code>async function</code> 并发 await 两个 <code>fetch</code>（可用本地示例地址），用 <code>try/catch</code> 兜底。</li>
   </ol>
+
+  <details class="practice-answer">
+    <summary>参考实现</summary>
+    <div class="step"><b>1. 解构取值</b>：</div>
+    <pre><code>const req = { method: "GET", url: "/items", headers: { auth: "Bearer x" } };
+const { method, url, headers } = req;
+console.log(method, url, headers.auth);</code></pre>
+    <div class="step"><b>2. 闭包 makeLogger</b>：</div>
+    <pre><code>function makeLogger(prefix) {
+  return function log(msg) { console.log(`[${prefix}] ${msg}`); };
+}
+const logA = makeLogger("api");
+const logB = makeLogger("db");
+logA("started");   // [api] started
+logB("saved");     // [db] saved  —— 各自前缀独立</code></pre>
+    <div class="step"><b>3. 数组映射 + 求和</b>：</div>
+    <pre><code>const rows = [{ k: "a", n: 3 }, { k: "b", n: 5 }];
+const names = rows.map((r) => r.k);
+const sum = rows.reduce((acc, r) => acc + r.n, 0);
+console.log(names, sum); // ['a', 'b'] 8</code></pre>
+    <div class="step"><b>4. 并发 await 两个请求</b>：</div>
+    <pre><code>async function fetchAll() {
+  try {
+    const [r1, r2] = await Promise.all([
+      fetch("https://example.com/1"),
+      fetch("https://example.com/2"),
+    ]);
+    console.log(r1.status, r2.status);
+  } catch (err) {
+    console.error("请求失败", err);
+  }
+}
+fetchAll();</code></pre>
+  </details>
 </section>
 
 <section>

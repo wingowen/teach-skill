@@ -141,6 +141,35 @@ final = llm(messages)</code></pre>
     <li>解析 <code>arguments</code> 执行，结果作为 <code>tool</code> 消息回传，拿到最终回答。</li>
     <li>传未定义工具名 / 坏参数，验证兜底分支不崩溃。</li>
   </ol>
+
+  <details class="practice-answer">
+    <summary>参考实现</summary>
+    <div class="step"><b>1. 本地检索工具</b>：</div>
+    <pre><code>NOTES = [
+    {"keyword": "缓存", "body": "Redis 缓存热点数据"},
+    {"keyword": "向量库", "body": "Qdrant 存向量做检索"},
+]
+
+def search_notes(keyword: str) -> list[dict]:
+    return [n for n in NOTES if keyword in n["keyword"]]</code></pre>
+    <div class="step"><b>2. JSON Schema 描述</b>：</div>
+    <pre><code>TOOL = {
+    "name": "search_notes",
+    "description": "按关键词检索本地笔记",
+    "parameters": {
+        "type": "object",
+        "properties": {"keyword": {"type": "string"}},
+        "required": ["keyword"],
+    },
+}</code></pre>
+    <div class="step"><b>3. 交给模型决策</b>：请求体 tools 带上面的 schema；模型返回 tool_call（name + arguments）表示要调用。</div>
+    <div class="step"><b>4. 执行并回传结果</b>：</div>
+    <pre><code>import json
+args = json.loads(tool_call["arguments"])
+result = search_notes(**args)
+# 把 result 作为 tool 角色消息追加，再发一轮给模型拿最终回答</code></pre>
+    <div class="step"><b>5. 兜底分支</b>：未定义工具名、arguments 解析失败、缺必填参数时，返回结构化错误而非抛崩；错误可回喂模型让它纠正。</div>
+  </details>
 </section>
 
 <section>

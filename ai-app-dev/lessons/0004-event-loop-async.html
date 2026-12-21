@@ -147,6 +147,33 @@ async function fetchModel() {
     <li>写一个同步大循环函数，在另一个并发请求观察其阻塞表现（本地压测用小样本）。</li>
     <li>把一段 CPU 计算改成异步函数，用 <code>await</code> 调用，体会不阻塞写法。</li>
   </ol>
+
+  <details class="practice-answer">
+    <summary>参考实现</summary>
+    <div class="step"><b>1. 预测并对照顺序</b>（同步 → 微任务 → 宏任务）：</div>
+    <pre><code>console.log("1 同步");
+Promise.resolve().then(() => console.log("2 微任务"));
+setTimeout(() => console.log("3 宏任务"), 0);
+console.log("4 同步");
+// 实际输出：1 同步 → 4 同步 → 2 微任务 → 3 宏任务</code></pre>
+    <div class="step"><b>2. 观察同步阻塞</b>：</div>
+    <pre><code>function block(ms) {
+  const until = Date.now() + ms;
+  while (Date.now() < until) { /* 占住主线程 */ }
+}
+// 一个请求里 block(500) 期间，其他并发请求会排队等待</code></pre>
+    <div class="step"><b>3. 改成异步写法</b>：</div>
+    <pre><code>async function compute(x) {
+  // 重计算放这里；调用方用 await 解耦等待
+  return x * x;
+}
+async function main() {
+  const v = await compute(10);
+  console.log(v);
+}
+main();</code></pre>
+    <div class="step"><b>边界提醒</b>：async 只解耦「等待」，不会把纯 CPU 密集计算让出线程；真正重 CPU 要靠 worker 线程或子进程。</div>
+  </details>
 </section>
 
 <section>

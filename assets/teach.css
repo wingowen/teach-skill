@@ -106,6 +106,13 @@ li { margin: .35rem 0; }
 .quiz-answer summary { cursor: pointer; color: var(--ok); font-size: .88rem; }
 .quiz-answer div { margin-top: .4rem; color: var(--ink); font-size: .92rem; }
 
+/* 动手练习参考实现：折叠块，内含逐步代码/命令 */
+.practice-answer { margin-top: .6rem; }
+.practice-answer summary { cursor: pointer; color: var(--ok); font-size: .88rem; }
+.practice-answer .step { margin: .55rem 0; color: var(--ink); font-size: .92rem; }
+.practice-answer .step b { color: var(--soft); }
+.practice-answer pre { margin: .35rem 0 .2rem; }
+
 /* 行内术语 + 小浮层（A 方案）：桌面 hover / 移动端点按聚焦显浮层；词条本体不跳转，跳转入口在浮层内 */
 .term {
   color: var(--accent);

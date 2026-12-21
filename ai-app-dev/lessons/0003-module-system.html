@@ -153,6 +153,37 @@ const dataDir = join(__dirname, "data");</code></pre>
     <li>再加一个默认导出的配置对象，分别用具名与默认两种方式导入。</li>
     <li>把其中一个文件改成 <code>.cjs</code> + <code>require</code>，观察混用时的报错与边界。</li>
   </ol>
+
+  <details class="practice-answer">
+    <summary>参考实现</summary>
+
+    <div class="step"><b>1. package.json</b> —— 声明目录内 <code>.js</code> 按 ESM：</div>
+    <pre><code>{ "name": "module-demo", "type": "module" }</code></pre>
+
+    <div class="step"><b>2. lib/format.mjs</b> —— 具名导出 <code>json(obj)</code>，并默认导出配置对象：</div>
+    <pre><code>export function json(obj) {
+  return JSON.stringify(obj, null, 2);
+}
+
+export default { port: 3000, name: "module-demo" };</code></pre>
+
+    <div class="step"><b>3. app.mjs</b> —— 分别用具名与默认两种方式导入：</div>
+    <pre><code>import config, { json } from "./lib/format.mjs";  // 默认 + 具名
+import * as fmt from "./lib/format.mjs";           // 整模块命名空间
+
+const row = { method: "GET", url: "/items", headers: { auth: "Bearer x" } };
+console.log(json(row));   // 具名导入
+console.log(config);      // 默认导入
+console.log(fmt.default); // 命名空间下取默认导出</code></pre>
+
+    <div class="step"><b>4. 改成 .cjs + require，观察混用边界</b>：</div>
+    <ul>
+      <li><code>.mjs</code> 强制 ESM、<code>.cjs</code> 强制 CJS，覆盖 <code>type</code>；</li>
+      <li>ESM 文件里不能用 <code>require</code>，CJS 文件里不能直接 <code>import</code>；</li>
+      <li>ESM 导入本地路径必须带扩展名（<code>./lib/format.mjs</code>）；</li>
+      <li>CJS 可被 ESM 以默认导出形式导入，但 ESM 的具名导出从 CJS 侧取不到动态具名。</li>
+    </ul>
+  </details>
 </section>
 
 <section>

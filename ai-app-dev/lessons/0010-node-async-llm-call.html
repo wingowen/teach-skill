@@ -149,6 +149,47 @@ for await (const chunk of resp.body) {
     <li>故意填错 <code>API_KEY</code>，观察状态码与错误信息。</li>
     <li>对比 0015 Python 版，列出两者在流式读取与并发写法上的差异。</li>
   </ol>
+
+  <details class="practice-answer">
+    <summary>参考实现</summary>
+    <div class="step"><b>1. 非流式对话</b>：</div>
+    <pre><code>const resp = await fetch(`${BASE}/chat/completions`, {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${process.env.API_KEY}`,
+  },
+  body: JSON.stringify({
+    model: "glm-4.7-flash",
+    messages: [{ role: "user", content: "用一句话解释缓存" }],
+  }),
+});
+const data = await resp.json();
+console.log(data.choices[0].message.content);</code></pre>
+    <div class="step"><b>2. Promise.all 并发 3 条</b>：</div>
+    <pre><code>const prompts = ["解释 RAG", "解释向量库", "解释工具调用"];
+const answers = await Promise.all(prompts.map(callOnce));
+// 返回顺序与 prompts 一致；并发发出</code></pre>
+    <div class="step"><b>3. 流式读取</b>：</div>
+    <pre><code>const stream = resp.body;
+for await (const chunk of stream) {
+  const lines = chunk.toString().split("\n").filter(Boolean);
+  for (const line of lines) {
+    if (line === "data: [DONE]") break;
+    const json = JSON.parse(line.replace(/^data: /, ""));
+    const delta = json.choices?.[0]?.delta?.content;
+    if (delta) process.stdout.write(delta);
+  }
+}</code></pre>
+    <div class="step"><b>4. 错 key 观察</b>：</div>
+    <ul><li>鉴权失败通常返回 <code>401</code>；响应体带错误码与说明；先判 <code>resp.ok</code> 再解析 JSON。</li></ul>
+    <div class="step"><b>5. 与 Python 版差异</b>：</div>
+    <ul>
+      <li>流式：Node 用 <code>response.body</code>（Web Readable）；Python 用 <code>httpx.AsyncClient.stream</code> / <code>iter_lines</code>；</li>
+      <li>并发：Node <code>Promise.all</code>；Python <code>asyncio.gather</code>；</li>
+      <li>鉴权头格式一致：<code>Authorization: Bearer &lt;key&gt;</code>。</li>
+    </ul>
+  </details>
 </section>
 
 <section>

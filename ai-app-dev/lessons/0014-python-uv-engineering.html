@@ -193,6 +193,36 @@ def test_add():
     <li>按目录结构把代码拆到 <code>app/routes</code>、<code>app/services</code>、<code>app/lib</code>。</li>
     <li>把端口/密钥改成读环境变量，补 <code>.env.example</code>；写一条 pytest 用例并 <code>uv run pytest</code>。</li>
   </ol>
+
+  <details class="practice-answer">
+    <summary>参考实现</summary>
+    <div class="step"><b>1. 初始化项目</b>：</div>
+    <pre><code>uv init .
+# 生成 pyproject.toml、.venv、main.py</code></pre>
+    <div class="step"><b>2. 加依赖与开发依赖</b>：</div>
+    <pre><code>uv add httpx
+uv add --dev pytest
+# 查看 pyproject.toml 与 uv.lock</code></pre>
+    <div class="step"><b>3. 目录拆分</b>：</div>
+    <pre><code>app/
+  routes/    # 路由
+  services/  # 业务逻辑
+  lib/       # 工具函数</code></pre>
+    <div class="step"><b>4. 环境变量 + pytest</b>：</div>
+    <pre><code>import os
+port = int(os.getenv("PORT", "3000"))
+api_key = os.getenv("MODEL_API_KEY", "")</code></pre>
+    <pre><code># .env.example（入库，不含真实值）
+PORT=3000
+MODEL_API_KEY=</code></pre>
+    <pre><code># tests/test_sum.py
+from app.lib.sum import add
+
+def test_add():
+    assert add(1, 2) == 3
+
+# 运行：uv run pytest</code></pre>
+  </details>
 </section>
 
 <section>

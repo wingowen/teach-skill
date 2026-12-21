@@ -177,6 +177,35 @@ args = parser.parse_args()</code></pre>
     <li>用 <code>pathlib</code> 读一个 JSON 文件并 <code>json.loads</code>，写回时保留中文。</li>
     <li>给一个函数加 <code>@lru_cache</code>，对比重复调用的表现；用 <code>hashlib</code> 算一条记录摘要。</li>
   </ol>
+
+  <details class="practice-answer">
+    <summary>参考实现</summary>
+    <div class="step"><b>1. Counter 频次 Top3</b>：</div>
+    <pre><code>from collections import Counter
+tags = ["a", "b", "a", "c", "a", "b", "d"]
+top3 = Counter(tags).most_common(3)
+print(top3)  # [('a', 3), ('b', 2), ('c', 1)]</code></pre>
+    <div class="step"><b>2. defaultdict 分组</b>：</div>
+    <pre><code>from collections import defaultdict
+groups: dict[str, list] = defaultdict(list)
+for cat, text in records:
+    groups[cat].append(text)</code></pre>
+    <div class="step"><b>3. pathlib 读写 JSON（保留中文）</b>：</div>
+    <pre><code>from pathlib import Path
+import json
+data = json.loads(Path("data.json").read_text(encoding="utf-8"))
+Path("out.json").write_text(
+    json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")</code></pre>
+    <div class="step"><b>4. lru_cache 与摘要</b>：</div>
+    <pre><code>from functools import lru_cache
+import hashlib
+
+@lru_cache(maxsize=128)
+def score(x: int) -> int:
+    return x * x
+
+digest = hashlib.sha256("record".encode()).hexdigest()</code></pre>
+  </details>
 </section>
 
 <section>

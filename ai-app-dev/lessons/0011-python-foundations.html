@@ -201,6 +201,36 @@ from typing import Optional</code></pre>
     <li>写 <code>try/except</code> 解析一个可能不是数字的字符串，缺失时兜底。</li>
     <li>用 <code>@dataclass</code> 定义一条对话记录（role、text），实例化并打印。</li>
   </ol>
+
+  <details class="practice-answer">
+    <summary>参考实现</summary>
+    <div class="step"><b>1. 版本与隔离环境</b>：</div>
+    <pre><code>python3 --version
+uv init .          # 0014 细讲，生成 pyproject.toml 与 .venv</code></pre>
+    <div class="step"><b>2. 类型注解 + 推导式</b>：</div>
+    <pre><code>def summarize(nums: list[float]) -> tuple[float, float]:
+    total = sum(nums)
+    avg = total / len(nums) if nums else 0.0
+    return total, avg
+
+big = [n for n in nums if n > 5]  # 推导式过滤</code></pre>
+    <div class="step"><b>3. try/except 兜底</b>：</div>
+    <pre><code>def to_int(text: str | None) -> int:
+    try:
+        return int(text)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return 0</code></pre>
+    <div class="step"><b>4. @dataclass 记录</b>：</div>
+    <pre><code>from dataclasses import dataclass
+
+@dataclass
+class Message:
+    role: str
+    text: str
+
+m = Message("user", "你好")
+print(m)</code></pre>
+  </details>
 </section>
 
 <section>

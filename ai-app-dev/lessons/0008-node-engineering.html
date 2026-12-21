@@ -184,6 +184,43 @@ const config = {
     <li>用 <code>node:test</code> 给一个纯函数写一条单元测试并跑通。</li>
     <li>确认 <code>.gitignore</code> 忽略 <code>node_modules</code> 与 <code>.env</code>。</li>
   </ol>
+
+  <details class="practice-answer">
+    <summary>参考实现</summary>
+    <div class="step"><b>1. package.json 脚本</b>：</div>
+    <pre><code>{
+  "type": "module",
+  "scripts": {
+    "start": "node src/app.mjs",
+    "dev": "node --watch src/app.mjs",
+    "test": "node --test"
+  }
+}</code></pre>
+    <div class="step"><b>2. 推荐目录拆分</b>：</div>
+    <pre><code>src/
+  routes/    # 路由定义
+  services/  # 业务逻辑
+  lib/       # 工具函数
+  app.mjs    # 入口组装</code></pre>
+    <div class="step"><b>3. 读环境变量 + .env.example</b>：</div>
+    <pre><code>const port = Number(process.env.PORT ?? 3000);
+const model = process.env.MODEL_NAME ?? "glm-4.7-flash";
+const apiKey = process.env.MODEL_API_KEY ?? "";</code></pre>
+    <pre><code># .env.example（入库，不含真实值）
+PORT=3000
+MODEL_NAME=glm-4.7-flash
+MODEL_API_KEY=</code></pre>
+    <div class="step"><b>4. node:test 单测</b>：</div>
+    <pre><code>// lib/sum.test.mjs
+import { test } from "node:test";
+import assert from "node:assert";
+import { sum } from "./sum.mjs";
+test("1+2=3", () => assert.equal(sum(1, 2), 3));</code></pre>
+    <div class="step"><b>5. .gitignore</b>：</div>
+    <pre><code>node_modules/
+.env
+</code></pre>
+  </details>
 </section>
 
 <section>

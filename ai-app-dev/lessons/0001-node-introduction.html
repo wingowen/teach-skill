@@ -108,6 +108,22 @@
     <li>写一个 <code>hello.js</code> 打印一句话，用 <code>node hello.js</code> 跑通。</li>
     <li>对比：浏览器控制台有 <code>window</code>，Node 里没有，确认两者全局对象差异。</li>
   </ol>
+
+  <details class="practice-answer">
+    <summary>参考实现</summary>
+    <div class="step"><b>1. 查看版本与运行时信息</b>：</div>
+    <pre><code>node -v
+node -e "console.log(globalThis.process.version)"</code></pre>
+    <div class="step"><b>2. hello.js</b> —— 写文件后用 node 跑通：</div>
+    <pre><code>console.log("hello, Node");
+// 终端：node hello.js</code></pre>
+    <div class="step"><b>3. 全局对象差异</b>：</div>
+    <ul>
+      <li>浏览器全局是 <code>window</code>，另有 <code>document</code>、<code>location</code> 等 DOM/BOM；</li>
+      <li>Node 全局是 <code>globalThis</code>，运行时信息挂在 <code>process</code> 上；没有 <code>window</code>/<code>document</code>；</li>
+      <li>在 Node 里访问 <code>window</code> 会报 <code>ReferenceError</code>。</li>
+    </ul>
+  </details>
 </section>
 
 <section>

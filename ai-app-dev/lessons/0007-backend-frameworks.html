@@ -198,6 +198,43 @@ app.post("/chat", (req, res, next) =&gt; {
     <li>接一个错误处理中间件，让 <code>POST</code> 路由在抛错时返回统一 JSON。</li>
     <li>用 Zod 校验 <code>POST</code> 请求体，非法时返回 400。</li>
   </ol>
+
+  <details class="practice-answer">
+    <summary>参考实现</summary>
+    <div class="step"><b>1. 初始化并挂 JSON 解析</b>：</div>
+    <pre><code>npm init -y
+npm install express
+// app.mjs
+import express from "express";
+const app = express();
+app.use(express.json());</code></pre>
+    <div class="step"><b>2. 三个路由（query / params / body）</b>：</div>
+    <pre><code>app.get("/healthz", (req, res) => res.json({ status: "up" }));
+app.get("/items/:id", (req, res) => res.json({ id: req.params.id }));
+app.post("/items", (req, res) => res.status(201).json({ body: req.body }));</code></pre>
+    <div class="step"><b>3. 日志 + 鉴权中间件</b>：</div>
+    <pre><code>app.use((req, _res, next) => {
+  console.log(`${req.method} ${req.path}`);
+  next();
+});
+app.use("/me", (req, res, next) => {
+  const token = req.headers.authorization;
+  if (!token) return res.status(401).json({ error: "unauthorized" });
+  next();
+});</code></pre>
+    <div class="step"><b>4. 错误处理中间件</b>：</div>
+    <pre><code>app.use((err, _req, res, _next) => {
+  res.status(err.status || 500).json({ error: err.message || "internal" });
+});</code></pre>
+    <div class="step"><b>5. Zod 校验请求体</b>：</div>
+    <pre><code>import { z } from "zod";
+const Item = z.object({ name: z.string().min(1) });
+app.post("/items", (req, res, next) => {
+  const parsed = Item.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues });
+  res.status(201).json({ body: parsed.data });
+});</code></pre>
+  </details>
 </section>
 
 <section>

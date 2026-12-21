@@ -117,6 +117,33 @@ server.listen(3000, () =&gt; console.log("listening on :3000"));</code></pre>
     <li>用 <code>curl -X POST -H "Content-Type: application/json" -d '{"a":1}' http://localhost:3000/echo</code> 验证。</li>
     <li>把 <code>.mjs</code> 改成 <code>.cjs</code> + <code>require</code>，确认能同样跑通。</li>
   </ol>
+
+  <details class="practice-answer">
+    <summary>参考实现</summary>
+    <div class="step"><b>1. server.mjs 最小服务</b>：</div>
+    <pre><code>import http from "node:http";
+const server = http.createServer((req, res) => {
+  res.setHeader("Content-Type", "application/json");
+  res.end(JSON.stringify({ msg: "hello" }));
+});
+server.listen(3000, () => console.log("up on 3000"));</code></pre>
+    <div class="step"><b>2. 验证响应</b>：</div>
+    <pre><code>curl -i http://localhost:3000/hello</code></pre>
+    <div class="step"><b>3. 补路由与 POST /echo</b>：</div>
+    <pre><code>import { readBody } from "./lib/body.mjs";
+if (req.method === "GET" && req.url === "/healthz") {
+  res.end(JSON.stringify({ status: "up" }));
+} else if (req.method === "POST" && req.url === "/echo") {
+  const body = await readBody(req);
+  res.writeHead(201, { "Content-Type": "application/json" });
+  res.end(body);
+}</code></pre>
+    <div class="step"><b>4. curl 验证 POST</b>：</div>
+    <pre><code>curl -X POST -H "Content-Type: application/json" -d '{"a":1}' http://localhost:3000/echo</code></pre>
+    <div class="step"><b>5. 改 .cjs + require</b>：</div>
+    <pre><code>const http = require("node:http");
+// 其余逻辑不变；package.json 不设 type: module 时 .js 即 CJS</code></pre>
+  </details>
 </section>
 
 <section>

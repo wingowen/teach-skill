@@ -115,6 +115,26 @@ def run_agent(task, llm, tools, tool_defs) -&gt; str:
     <li>让模型重复调用同一工具，验证步数上限能拦住死循环。</li>
     <li>记录一次完整轨迹表格，便于复盘哪步决策不合理。</li>
   </ol>
+
+  <details class="practice-answer">
+    <summary>参考实现</summary>
+    <div class="step"><b>1. ReAct 循环骨架</b>：</div>
+    <pre><code>MAX_STEPS = 5
+messages = [{"role": "user", "content": "查天气，判断要不要带伞"}]
+for step in range(MAX_STEPS):
+    resp = call_model(messages, tools=TOOLS)
+    if not resp.tool_calls:
+        final = resp.content; break
+    for tc in resp.tool_calls:
+        obs = run_tool(tc.name, json.loads(tc.arguments))
+        messages.append({"role": "tool", "content": obs})
+else:
+    final = "超出最大步数，兜底退出"</code></pre>
+    <div class="step"><b>2. 记录每步</b>：每轮存 <code>Thought / Action / Observation</code>，便于复盘。</div>
+    <div class="step"><b>3. 工具失败收尾</b>：工具抛错时把错误信息作为 Observation 回喂；模型据此换工具或放弃；连续失败达到上限即退出。</div>
+    <div class="step"><b>4. 死循环防护</b>：重复调用同一工具也计入步数；<code>MAX_STEPS</code> 到顶强制兜底，不再继续调用。</div>
+    <div class="step"><b>5. 轨迹复盘</b>：把每步的输入、动作、观察、结论列成表格，标出哪步判断不合理、哪步可省。</div>
+  </details>
 </section>
 
 <section>

@@ -74,6 +74,15 @@
     <li>Prompt 和 RAG 试过了吗？没试 → 先试。</li>
     <li>收益是否覆盖微调与维护成本？风格一致性强、长期复用才值得。</li>
   </ol>
+
+  <details class="practice-answer">
+    <summary>参考思路</summary>
+    <div class="step"><b>1. 先判失败类型</b>：知识缺 → RAG；风格/格式不符 → 才考虑微调。</div>
+    <div class="step"><b>2. 更新频率</b>：知识频繁更新 → 不微调（容易过时），用 RAG/提示词。</div>
+    <div class="step"><b>3. 样本质量与数量</b>：没有足够多、高质量成对样本 → 不微调。</div>
+    <div class="step"><b>4. 替代方案优先级</b>：Prompt、RAG 还没试过 → 先试，别直接微调。</div>
+    <div class="step"><b>5. 成本收益</b>：风格一致性强、长期复用才值得；算上训练与维护成本再决定。</div>
+  </details>
 </section>
 
 <section>
@@ -109,6 +118,14 @@
     <li>写一份「是否微调」决策清单，覆盖数据量、更新频率、失败类型、替代方案优先级。</li>
     <li>挑一个「不该微调」的场景，给出对应非微调方案。</li>
   </ol>
+
+  <details class="practice-answer">
+    <summary>参考实现</summary>
+    <div class="step"><b>1. 需求归类</b>：逐类判断 Prompt / RAG / 工具 / 微调，写明触发条件与理由。</div>
+    <div class="step"><b>2. 训练样本格式</b>：一条 SFT 样本通常是 system/用户输入 + 期望输出（对话轮次）；具体以 TRL SFT 教程为准。</div>
+    <div class="step"><b>3. 决策清单</b>：覆盖数据量、更新频率、失败类型、替代方案优先级，逐项给结论与备注。</div>
+    <div class="step"><b>4. 反例方案</b>：挑一个「不该微调」的场景（如知识更新快），给出 RAG 或提示词替代路径。</div>
+  </details>
 </section>
 
 <section>

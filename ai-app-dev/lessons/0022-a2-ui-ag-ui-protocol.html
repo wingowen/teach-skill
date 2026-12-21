@@ -109,6 +109,24 @@
     <li>补一条 <code>status=done</code> 与一条 <code>human-input</code> 事件。</li>
     <li>判断你的应用更适合 SSE 还是 WebSocket，从方向、频率、部署环境写明理由。</li>
   </ol>
+
+  <details class="practice-answer">
+    <summary>参考实现</summary>
+    <div class="step"><b>1. 后端需要的事件</b>：如 <code>text-delta</code>（流式正文）、<code>tool-call</code>（工具调用过程）、<code>status</code>（会话状态/结束）。</div>
+    <div class="step"><b>2. SSE 报文设计</b>：</div>
+    <pre><code>event: text-delta
+data: {"id":"msg-1","type":"text-delta","payload":{"delta":"你好"},"seq":1}
+
+event: tool-call
+data: {"id":"msg-2","type":"tool-call","payload":{"name":"search_notes","args":{"keyword":"缓存"}},"seq":2}</code></pre>
+    <div class="step"><b>3. 状态与人工输入事件</b>：</div>
+    <pre><code>event: status
+data: {"id":"msg-3","type":"status","payload":{"status":"done"},"seq":3}
+
+event: human-input
+data: {"id":"msg-4","type":"human-input","payload":{"question":"补充一下背景"},"seq":4}</code></pre>
+    <div class="step"><b>4. SSE vs WebSocket</b>：单向推送（后端→前端正文/状态）用 SSE，简单、复用 HTTP、易过代理；需要双向低延迟实时交互（前端频繁发指令、游戏化协作）再上 WebSocket。</div>
+  </details>
 </section>
 
 <section>

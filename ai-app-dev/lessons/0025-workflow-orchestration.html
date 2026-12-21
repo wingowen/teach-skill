@@ -117,6 +117,28 @@
     <li>加质量判断分支：不达标回退一次，记录重试次数，超上限兜底退出。</li>
     <li>给每个节点补一条观测记录（输入、输出、耗时），说明排错时怎么用。</li>
   </ol>
+
+  <details class="practice-answer">
+    <summary>参考实现</summary>
+    <div class="step"><b>1. DAG 设计</b>：</div>
+    <pre><code>outline(主题) -> draft(大纲) -> enrich(草稿+检索资料) -> final(定稿)
+每个节点标注输入字段、输出字段与节点类型（生成 / 检索 / 判断）。</code></pre>
+    <div class="step"><b>2. 函数式串联</b>：</div>
+    <pre><code>async def pipeline(topic: str):
+    outline = await gen_outline(topic)
+    draft = await expand(outline)
+    enriched = await enrich_with_sources(draft)
+    final = await finalize(enriched)
+    return final</code></pre>
+    <div class="step"><b>3. 质量分支与重试</b>：</div>
+    <pre><code>retries = 0
+while not meets_standard(final) and retries < 1:
+    final = await revise(final)
+    retries += 1
+if not meets_standard(final):
+    final = fallback_final()  # 超上限兜底退出</code></pre>
+    <div class="step"><b>4. 观测记录</b>：每节点记录输入、输出、耗时；排错时按定位失败节点、比对输入输出、看耗时定位瓶颈。</div>
+  </details>
 </section>
 
 <section>
