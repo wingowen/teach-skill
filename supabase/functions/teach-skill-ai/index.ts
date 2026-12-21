@@ -1,7 +1,9 @@
 // supabase/functions/teach-skill-ai/index.ts
-// 作用：把浏览器的提问转发给智谱 GLM，SSE 原样回传；密钥只放服务端 Secret。
-// 部署：Dashboard → Edge Functions → 新建 teach-skill-ai → 粘贴本文件 →
-//      Secret 里加 GLM_API_KEY → 关闭 Verify JWT（站点没有登录态）→ Deploy。
+// 作用：把浏览器的提问转发给智谱 GLM，SSE 原样回传；密钥只放服务端 Secret GLM_API_KEY。
+// 设计要点：
+//   1. 默认关闭 thinking —— 4.7-flash 带思考时先想数秒才吐字，免费档也更容易 429；
+//   2. 兜底换成 glm-4-flash（实测首字 0.6s），不再用排队严重的 4.5-flash；
+//   3. 每次上游调用 20s 超时，避免整条链路卡住二十多秒。
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -10,7 +12,8 @@ const CORS = {
 };
 
 const ENDPOINT = "https://open.bigmodel.cn/api/paas/v4/chat/completions";
-const MODELS = ["glm-4.7-flash", "glm-4.5-flash"]; // 主模型限流时自动降级
+const MODELS = ["glm-4.7-flash", "glm-4-flash"];
+const TIMEOUT_MS = 20000;
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -26,7 +29,7 @@ Deno.serve(async (req) => {
   const key = Deno.env.get("GLM_API_KEY");
   if (!key) return json({ error: "未配置 GLM_API_KEY" }, 500);
 
-  let payload: { messages?: unknown; context?: string };
+  let payload: { messages?: unknown; context?: string; thinking?: boolean };
   try {
     // 前端用 text/plain 发（免预检），这里按文本读再解析
     payload = JSON.parse(await req.text());
@@ -44,28 +47,48 @@ Deno.serve(async (req) => {
     payload.context ? `当前页面内容（供你参考，不要整段复述）：\n${String(payload.context).slice(0, 3000)}` : "",
   ].filter(Boolean).join("\n");
 
-  const body = JSON.stringify({
+  const base = {
     messages: [{ role: "system", content: system }, ...history],
     stream: true,
     temperature: 0.6,
-    max_tokens: 1200,
-  });
+    max_tokens: 900,
+    ...(payload.thinking === true ? {} : { thinking: { type: "disabled" } }),
+  };
 
-  let lastErr = "";
+  const errors: string[] = [];
   for (const model of MODELS) {
-    const res = await fetch(ENDPOINT, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ ...JSON.parse(body), model }),
-    });
-
-    if (res.ok && res.body) {
-      return new Response(res.body, {
-        headers: { ...CORS, "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache" },
+    const started = Date.now();
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+    try {
+      const res = await fetch(ENDPOINT, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ ...base, model }),
+        signal: ctrl.signal,
       });
+
+      if (res.ok && res.body) {
+        clearTimeout(timer);
+        return new Response(res.body, {
+          headers: {
+            ...CORS,
+            "Content-Type": "text/event-stream; charset=utf-8",
+            "Cache-Control": "no-cache",
+            "X-Model": model,
+            "X-Elapsed": String(Date.now() - started),
+          },
+        });
+      }
+
+      errors.push(`${model}: HTTP ${res.status} ${(await res.text()).slice(0, 120)}`);
+    } catch (e) {
+      const name = (e as Error).name === "AbortError" ? "超时" : String(e).slice(0, 120);
+      errors.push(`${model}: ${name}`);
+    } finally {
+      clearTimeout(timer);
     }
-    lastErr = `${model} 返回 ${res.status}：${(await res.text()).slice(0, 200)}`;
-    if (res.status !== 429 && res.status !== 403) break; // 非限流错误，换模型无意义
   }
-  return json({ error: lastErr || "上游无响应" }, 502);
+
+  return json({ error: errors.join(" | ") || "上游无响应" }, 502);
 });

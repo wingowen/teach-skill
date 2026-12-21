@@ -1,10 +1,11 @@
 /* ai.js — 页面内的 AI 问答助手
-   一个圆形「AI」按钮，点击弹出对话面板；请求经 Supabase Edge Function 转发到 GLM。
-   配置在 assets/config.js 的 window.TEACH_AI；未配置时按钮仍在，点开给出提示。 */
+   圆形「AI」按钮 → 右侧对话面板；请求经 Supabase Edge Function 转发到 GLM，流式输出。
+   配置在 assets/config.js 的 window.TEACH_AI。 */
 
 (() => {
   const CFG = window.TEACH_AI || {};
-  const MODEL_LABEL = CFG.model || "glm-4.7-flash";
+  const MODEL = CFG.model || "glm-4.7-flash";
+  const SUGGEST = ["这句话主干怎么拆？", "这个词和近义词差在哪？", "这个搭配还能怎么用？"];
 
   function pageContext() {
     const meta = document.querySelector('meta[type="lesson"]');
@@ -16,10 +17,8 @@
     if (meta) {
       const subject = meta.getAttribute("subject") || "";
       const objective = meta.getAttribute("objective") || "";
-      const mission = meta.getAttribute("mission_link") || "";
       if (subject) parts.push("学科：" + subject);
       if (objective) parts.push("本课目标：" + objective);
-      if (mission) parts.push("学科使命：" + mission);
     }
     const body = document.querySelector(".wrap");
     if (body) {
@@ -43,46 +42,74 @@
     const panel = el("aside", "ai-panel");
     panel.setAttribute("aria-hidden", "true");
 
+    // 头部
     const head = el("div", "ai-head");
-    head.append(el("span", "ai-title", "AI 问答助手"));
-    const tag = el("span", "ai-model", MODEL_LABEL);
+    const headMain = el("div", "ai-head-main");
+    headMain.append(el("span", "ai-title", "AI 问答助手"), el("span", "ai-model", MODEL));
+    const actions = el("div", "ai-actions");
+    const reset = el("button", "ai-reset", "新对话");
     const close = el("button", "ai-close", "×");
-    close.setAttribute("aria-label", "关闭 AI 助手");
-    head.append(tag, close);
+    close.setAttribute("aria-label", "关闭");
+    actions.append(reset, close);
+    head.append(headMain, actions);
 
     const log = el("div", "ai-log");
-    const hint = el("p", "ai-hint", "问句子结构、词义差别、搭配、出题思路都行；回答基于本页内容。");
+
+    const chips = el("div", "ai-chips");
+    SUGGEST.forEach((s) => {
+      const c = el("button", "ai-chip", s);
+      c.addEventListener("click", () => {
+        if (busy) return;
+        input.value = s;
+        submit();
+      });
+      chips.append(c);
+    });
 
     const composer = el("div", "ai-composer");
     const input = el("textarea", "ai-input");
-    input.rows = 2;
-    input.placeholder = "输入问题，Enter 发送，Shift+Enter 换行";
+    input.rows = 1;
+    input.placeholder = "问句子结构、词义差别、搭配……";
     const send = el("button", "ai-send", "发送");
     composer.append(input, send);
 
-    panel.append(head, log, hint, composer);
+    panel.append(head, log, chips, composer);
     document.body.append(fab, panel);
 
     let history = [];
     let busy = false;
+    let controller = null;
+    let composing = false;
 
-    function bubble(role, text) {
-      const b = el("div", "ai-msg " + role);
-      b.textContent = text;
-      log.append(b);
-      log.scrollTop = log.scrollHeight;
-      return b;
+    function autoGrow() {
+      input.style.height = "auto";
+      input.style.height = Math.min(input.scrollHeight, 120) + "px";
+    }
+
+    function toBottom(force) {
+      if (force || log.scrollHeight - log.scrollTop - log.clientHeight < 80) {
+        log.scrollTop = log.scrollHeight;
+      }
     }
 
     function greet() {
       if (log.childElementCount) return;
-      bubble(
-        "assistant",
-        "我是这一页的答疑老师。句子为什么这么写、两个词差在哪、搭配怎么用，都可以问。",
-      );
+      const m = el("div", "ai-msg assistant");
+      m.append(el("div", "ai-body", "我是这一页的答疑老师。句子为什么这么写、两个词差在哪、搭配怎么用，都可以问。"));
+      log.append(m);
     }
 
-    function parseChunk(raw, onText) {
+    function push(role, text) {
+      const m = el("div", "ai-msg " + role);
+      const body = el("div", "ai-body", text);
+      m.append(body);
+      log.append(m);
+      chips.hidden = true;
+      toBottom(true);
+      return { root: m, body };
+    }
+
+    function parse(raw, onReasoning, onContent) {
       raw.split("\n").forEach((line) => {
         const s = line.trim();
         if (!s.startsWith("data:")) return;
@@ -90,42 +117,55 @@
         if (!data || data === "[DONE]") return;
         try {
           const j = JSON.parse(data);
-          const delta = j.choices && j.choices[0] && j.choices[0].delta;
-          if (delta && delta.content) onText(delta.content);
+          const d = j.choices && j.choices[0] && j.choices[0].delta;
+          if (!d) return;
+          if (d.reasoning_content) onReasoning(d.reasoning_content);
+          if (d.content) onContent(d.content);
         } catch (e) {}
       });
     }
 
     async function ask(text) {
       if (!CFG.endpoint) {
-        bubble("assistant", "AI 后端还没部署：先建好 Edge Function，再把地址填进 assets/config.js。");
+        push("assistant", "AI 后端还没配置：请在 assets/config.js 填好 endpoint。");
         return;
       }
-      bubble("user", text);
-      history.push({ role: "user", content: text });
-      const answer = bubble("assistant", "思考中…"); // 4.7 会先思考，避免空白气泡
-      answer.classList.add("streaming");
-      busy = true;
-      send.disabled = true;
 
-      let got = "";
+      push("user", text);
+      history.push({ role: "user", content: text });
+
+      const bubble = push("assistant", "");
+      const think = el("div", "ai-think");
+      const status = el("div", "ai-status", "思考中…");
+      bubble.body.before(think);
+      bubble.body.after(status);
+
+      let answer = "";
+      let thinkText = "";
+      const t0 = performance.now();
+      const tick = setInterval(() => {
+        if (!answer) status.textContent = `思考中… ${((performance.now() - t0) / 1000).toFixed(1)}s`;
+      }, 100);
+
+      busy = true;
+      send.textContent = "停止";
+      send.classList.add("stop");
+      controller = new AbortController();
+
       try {
         const res = await fetch(CFG.endpoint, {
           method: "POST",
-          // text/plain 属「简单请求」，预检不会要求 content-type，避免被网关拦成 Failed to fetch
-          headers: {
-            "Content-Type": "text/plain;charset=UTF-8",
-            apikey: CFG.anonKey || "",
-          },
+          headers: { "Content-Type": "text/plain;charset=UTF-8", apikey: CFG.anonKey || "" },
           body: JSON.stringify({ messages: history.slice(-10), context: pageContext() }),
+          signal: controller.signal,
         });
 
         if (!res.ok) {
           const detail = (await res.text()).slice(0, 200);
-          answer.textContent =
-            res.status === 404
-              ? "找不到 AI 后端（404）：函数名或地址不对。"
-              : `AI 返回 ${res.status}：${detail}`;
+          bubble.body.textContent = res.status === 404
+            ? "找不到 AI 后端（404）：函数名或地址不对。"
+            : `AI 返回 ${res.status}：${detail}`;
+          answer = bubble.body.textContent;
           return;
         }
 
@@ -138,24 +178,51 @@
           buf += dec.decode(value, { stream: true });
           let idx;
           while ((idx = buf.indexOf("\n\n")) >= 0) {
-            const chunk = buf.slice(0, idx);
+            parse(
+              buf.slice(0, idx),
+              (t) => {
+                thinkText += t;
+                think.textContent = thinkText.slice(-400);
+                think.classList.add("visible");
+                toBottom();
+              },
+              (t) => {
+                if (!answer) {
+                  think.classList.remove("visible");
+                  status.textContent = "";
+                }
+                answer += t;
+                bubble.body.textContent = answer;
+                toBottom();
+              },
+            );
             buf = buf.slice(idx + 2);
-            parseChunk(chunk, (t) => {
-              got += t;
-              answer.textContent = got;
-              log.scrollTop = log.scrollHeight;
-            });
           }
         }
-        if (!got) answer.textContent = "模型这次没吐内容（可能还在思考），再问一次或换个说法。";
-        else history.push({ role: "assistant", content: got });
+
+        const secs = ((performance.now() - t0) / 1000).toFixed(1);
+        if (!answer) {
+          bubble.body.textContent = "模型这次没吐内容，再问一次或换个说法。";
+          answer = bubble.body.textContent;
+        } else {
+          history.push({ role: "assistant", content: answer });
+        }
+        status.textContent = `用时 ${secs}s`;
       } catch (err) {
-        answer.textContent =
-          "连不上 AI 后端（" + err.message + "）：多半是 Edge Function 还没部署，或函数名不是 teach-skill-ai。";
+        if (err.name === "AbortError") {
+          status.textContent = "已停止";
+        } else {
+          bubble.body.textContent = `连不上 AI 后端（${err.message}）：检查函数是否部署、地址是否正确。`;
+          answer = bubble.body.textContent;
+        }
       } finally {
-        answer.classList.remove("streaming");
+        clearInterval(tick);
+        controller = null;
         busy = false;
-        send.disabled = false;
+        send.textContent = "发送";
+        send.classList.remove("stop");
+        if (thinkText && answer) think.classList.remove("visible");
+        toBottom(true);
       }
     }
 
@@ -163,15 +230,41 @@
       const text = input.value.trim();
       if (!text || busy) return;
       input.value = "";
+      autoGrow();
+      input.focus();
       ask(text);
     }
 
-    send.addEventListener("click", submit);
-    input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.shiftKey) {
-        e.preventDefault();
-        submit();
+    send.addEventListener("click", () => {
+      if (busy) {
+        if (controller) controller.abort();
+        return;
       }
+      submit();
+    });
+
+    input.addEventListener("compositionstart", () => {
+      composing = true;
+    });
+    input.addEventListener("compositionend", () => {
+      composing = false;
+      setTimeout(autoGrow, 0);
+    });
+    input.addEventListener("input", autoGrow);
+    input.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" || e.shiftKey) return;
+      // 中文输入法：回车是选词，不是发送
+      if (composing || e.isComposing || e.keyCode === 229) return;
+      e.preventDefault();
+      submit();
+    });
+
+    reset.addEventListener("click", () => {
+      history = [];
+      log.innerHTML = "";
+      chips.hidden = false;
+      greet();
+      input.focus();
     });
 
     function open() {
@@ -179,9 +272,10 @@
       panel.classList.add("open");
       panel.setAttribute("aria-hidden", "false");
       fab.classList.add("active");
-      setTimeout(() => input.focus(), 200);
+      setTimeout(() => input.focus(), 220);
     }
     function hide() {
+      if (controller) controller.abort();
       panel.classList.remove("open");
       panel.setAttribute("aria-hidden", "true");
       fab.classList.remove("active");
