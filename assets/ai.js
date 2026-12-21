@@ -112,8 +112,9 @@
       try {
         const res = await fetch(CFG.endpoint, {
           method: "POST",
+          // text/plain 属「简单请求」，预检不会要求 content-type，避免被网关拦成 Failed to fetch
           headers: {
-            "Content-Type": "application/json",
+            "Content-Type": "text/plain;charset=UTF-8",
             apikey: CFG.anonKey || "",
           },
           body: JSON.stringify({ messages: history.slice(-10), context: pageContext() }),
@@ -149,7 +150,8 @@
         if (!got) answer.textContent = "模型这次没吐内容（可能还在思考），再问一次或换个说法。";
         else history.push({ role: "assistant", content: got });
       } catch (err) {
-        answer.textContent = "请求失败：" + err.message;
+        answer.textContent =
+          "连不上 AI 后端（" + err.message + "）：多半是 Edge Function 还没部署，或函数名不是 teach-skill-ai。";
       } finally {
         answer.classList.remove("streaming");
         busy = false;

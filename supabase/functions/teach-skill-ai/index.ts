@@ -28,7 +28,8 @@ Deno.serve(async (req) => {
 
   let payload: { messages?: unknown; context?: string };
   try {
-    payload = await req.json();
+    // 前端用 text/plain 发（免预检），这里按文本读再解析
+    payload = JSON.parse(await req.text());
   } catch {
     return json({ error: "请求体不是 JSON" }, 400);
   }
