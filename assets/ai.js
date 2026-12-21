@@ -103,7 +103,7 @@
       }
       bubble("user", text);
       history.push({ role: "user", content: text });
-      const answer = bubble("assistant", "");
+      const answer = bubble("assistant", "思考中…"); // 4.7 会先思考，避免空白气泡
       answer.classList.add("streaming");
       busy = true;
       send.disabled = true;
